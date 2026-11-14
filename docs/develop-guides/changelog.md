@@ -2,6 +2,7 @@
 
 ## 2026-11-15
 
+- 站点品牌设置闭环（S2）：后端新增公开 `GET /api/settings`，仅返回 `is_public` 记录；前台 `generateMetadata` 与后台 `SiteBrandingProvider` 从接口合并品牌字段，保存设置后派发 `crescentlab-branding-updated` 刷新侧栏标志与头像；缺省仍回落到内置默认资源。
 - 后台文章编辑按 S1 交付：新增 `/admin/postManagement/[id]` 独立路由，列表与仪表盘、项目过程中的草稿长文直接进入编辑页；首次保存后地址替换为真实 ID，每次新建独立生成 slug。
 - 已发布文章不再自动保存到线上：仅草稿在空闲 30 秒后自动保存；已发布内容需点击「更新发布」才会写入公开版本，预览标题已做 HTML 转义，移动端可编辑全部元数据字段。
 

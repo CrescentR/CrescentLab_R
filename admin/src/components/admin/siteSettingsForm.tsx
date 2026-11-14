@@ -13,8 +13,8 @@ import { uploadStorageFile } from "@/lib/api/storage";
 import {
   BRANDING_SETTINGS_GROUP_KEY,
   SITE_SETTINGS_SCOPE,
-  brandingSettingKeys,
   brandingSettingRows,
+  mergeBrandingSettings,
 } from "@/lib/site-settings";
 import type { BrandingSettingKey, SiteSettingRow } from "@/lib/site-settings";
 
@@ -138,6 +138,9 @@ export function SiteSettingsForm() {
       setBrokenPreviews({});
       setStatus("saved");
       push("站点品牌设置已保存", "success");
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("crescentlab-branding-updated"));
+      }
     } catch (saveError) {
       setStatus("error");
       const message = saveError instanceof Error ? saveError.message : "保存设置失败";
@@ -352,33 +355,9 @@ export function SiteSettingsForm() {
 }
 
 function mergeBrandingRows(settings: AdminSetting[]): SiteSettingRow[] {
-  return brandingSettingRows.map((row) => {
-    const saved = settings.find(
-      (item) =>
-        item.scope === SITE_SETTINGS_SCOPE &&
-        item.group_key === BRANDING_SETTINGS_GROUP_KEY &&
-        isBrandingSettingKey(item.key) &&
-        item.key === row.key,
-    );
-
-    if (!saved || saved.value_type !== "string" || typeof saved.value !== "string") {
-      return row;
-    }
-
-    return {
-      scope: SITE_SETTINGS_SCOPE,
-      group_key: BRANDING_SETTINGS_GROUP_KEY,
-      key: row.key,
-      value: saved.value,
-      value_type: "string",
-      is_public: true,
-    };
-  });
+  return mergeBrandingSettings(settings);
 }
 
-function isBrandingSettingKey(value: string): value is BrandingSettingKey {
-  return brandingSettingKeys.includes(value as BrandingSettingKey);
-}
 
 function statusLabel(status: "loading" | "ready" | "saving" | "saved" | "error", changed: boolean) {
   switch (status) {

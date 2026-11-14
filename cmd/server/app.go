@@ -9,10 +9,9 @@ import (
 	"time"
 
 	authmodule "CrescentLab_R/internal/modules/auth"
-	buildsmodule "CrescentLab_R/internal/modules/builds"
 	commentsmodule "CrescentLab_R/internal/modules/comments"
 	contentmodule "CrescentLab_R/internal/modules/content"
-	observatorymodule "CrescentLab_R/internal/modules/observatory"
+	notesmodule "CrescentLab_R/internal/modules/notes"
 	projectsmodule "CrescentLab_R/internal/modules/projects"
 	settingsmodule "CrescentLab_R/internal/modules/settings"
 	storagemodule "CrescentLab_R/internal/modules/storage"
@@ -93,14 +92,12 @@ func (a *App) Run() error {
 	contentRepo := contentmodule.NewRepository(db.SQL(), db.Driver())
 	contentHandler := contentmodule.NewHandler(contentRepo)
 	contentHandler.RegisterPublicRoutes(engine.Group("/api"))
-	observatoryRepo := observatorymodule.NewRepository(db.SQL(), db.Driver())
-	observatoryHandler := observatorymodule.NewHandler(observatoryRepo)
-	observatoryHandler.RegisterPublicRoutes(engine.Group("/api"))
-	buildsRepo := buildsmodule.NewRepository(db.SQL(), db.Driver())
-	buildsHandler := buildsmodule.NewHandler(buildsRepo)
-	buildsHandler.RegisterPublicRoutes(engine.Group("/api"))
+	notesRepo := notesmodule.NewRepository(db.SQL(), db.Driver())
+	notesHandler := notesmodule.NewHandler(notesRepo)
+	notesHandler.RegisterPublicRoutes(engine.Group("/api"))
 	projectsRepo := projectsmodule.NewRepository(db.SQL(), db.Driver())
-	projectsHandler := projectsmodule.NewHandler(projectsRepo)
+	projectsRepo.SetPagesRoot(cfg.Project.PagesRoot)
+	projectsHandler := projectsmodule.NewHandler(projectsRepo, notesRepo)
 	projectsHandler.RegisterArtifactRoutes(engine.Group("/api"))
 	projectsHandler.RegisterPublicRoutes(engine.Group("/api"))
 	storageKey, err := storagemodule.LoadOrCreateKey("data/storage/storage.key")
@@ -116,12 +113,14 @@ func (a *App) Run() error {
 	adminGroup.Use(middleware.RequireAuth(authService), middleware.RequireAdmin())
 	contentHandler.RegisterCollectionRoutes(engine.Group("/api"), adminGroup)
 	authHandler.RegisterAdminRoutes(adminGroup)
-	settingsmodule.NewHandler(settingsmodule.NewRepository(db.SQL(), db.Driver())).RegisterAdminRoutes(adminGroup)
+	settingsRepo := settingsmodule.NewRepository(db.SQL(), db.Driver())
+	settingsHandler := settingsmodule.NewHandler(settingsRepo)
+	settingsHandler.RegisterPublicRoutes(engine.Group("/api"))
+	settingsHandler.RegisterAdminRoutes(adminGroup)
 	storageHandler.RegisterAdminRoutes(adminGroup)
 	contentHandler.RegisterAdminRoutes(adminGroup)
 	projectsHandler.RegisterAdminRoutes(adminGroup)
-	observatoryHandler.RegisterAdminRoutes(adminGroup)
-	buildsHandler.RegisterAdminRoutes(adminGroup)
+	notesHandler.RegisterAdminRoutes(adminGroup)
 	commentsHandler.RegisterAdminRoutes(adminGroup)
 
 	a.log.Info("crescentlab backend starting", "address", cfg.Server.Address(), "config", cfg.Source, "database_driver", db.Driver())

@@ -52,12 +52,37 @@ func TestHandlerRejectsInvalidSettingValue(t *testing.T) {
 	}
 }
 
+func TestHandlerListPublic(t *testing.T) {
+	router := newSettingsTestRouter(t)
+
+	body := []byte(`{"settings":[{"scope":"site","group_key":"branding","key":"faviconUrl","value":"https://example.com/favicon.svg","value_type":"string","is_public":true,"is_encrypted":false}]}`)
+	putReq := httptest.NewRequest(http.MethodPost, "/api/admin/settings", bytes.NewReader(body))
+	putReq.Header.Set("Content-Type", "application/json")
+	putRec := httptest.NewRecorder()
+	router.ServeHTTP(putRec, putReq)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("POST status = %d, body = %s", putRec.Code, putRec.Body.String())
+	}
+
+	publicReq := httptest.NewRequest(http.MethodGet, "/api/settings", nil)
+	publicRec := httptest.NewRecorder()
+	router.ServeHTTP(publicRec, publicReq)
+	if publicRec.Code != http.StatusOK {
+		t.Fatalf("public GET status = %d, body = %s", publicRec.Code, publicRec.Body.String())
+	}
+	if !strings.Contains(publicRec.Body.String(), "faviconUrl") {
+		t.Fatalf("public GET body = %s", publicRec.Body.String())
+	}
+}
+
 func newSettingsTestRouter(t *testing.T) *gin.Engine {
 	t.Helper()
 
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 	sqlDB := openSettingsTestDB(t)
-	NewHandler(NewRepository(sqlDB)).RegisterAdminRoutes(router.Group("/api/admin"))
+	handler := NewHandler(NewRepository(sqlDB))
+	handler.RegisterPublicRoutes(router.Group("/api"))
+	handler.RegisterAdminRoutes(router.Group("/api/admin"))
 	return router
 }

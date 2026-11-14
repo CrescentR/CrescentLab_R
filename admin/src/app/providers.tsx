@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { ReactNode, useEffect, useState } from "react";
+import { SiteBrandingProvider } from "@/components/admin/siteBrandingProvider";
 import { ThemeMode, useUiStore } from "@/store/uiStore";
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -21,8 +22,10 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <MotionConfig reducedMotion="user">
-        <PrototypeStateSync />
-        {children}
+        <SiteBrandingProvider>
+          <PrototypeStateSync />
+          {children}
+        </SiteBrandingProvider>
       </MotionConfig>
     </QueryClientProvider>
   );

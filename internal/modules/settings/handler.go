@@ -16,9 +16,28 @@ func NewHandler(repo *Repository) *Handler {
 	return &Handler{repo: repo}
 }
 
+func (h *Handler) RegisterPublicRoutes(group *gin.RouterGroup) {
+	group.GET("/settings", h.listPublic)
+}
+
 func (h *Handler) RegisterAdminRoutes(group *gin.RouterGroup) {
 	group.GET("/settings", h.list)
 	group.POST("/settings", h.upsertBatch)
+}
+
+func (h *Handler) listPublic(c *gin.Context) {
+	settings, err := h.repo.ListPublic(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, errorResponse{Error: err.Error()})
+		return
+	}
+
+	response := settingsListResponse{Settings: make([]settingResponse, 0, len(settings))}
+	for _, setting := range settings {
+		response.Settings = append(response.Settings, newSettingResponse(setting))
+	}
+
+	c.JSON(http.StatusOK, response)
 }
 
 type settingResponse struct {

@@ -3,7 +3,7 @@ import { ReactNode } from "react";
 import Script from "next/script";
 import { Instrument_Serif, JetBrains_Mono, Newsreader } from "next/font/google";
 import { Providers } from "./providers";
-import { siteBranding } from "@/lib/site-settings";
+import { loadSiteBranding } from "@/lib/loadSiteBranding";
 import "./globals.css";
 import "./lab-home.css";
 import "@fontsource-variable/noto-serif-sc";
@@ -28,14 +28,17 @@ const mono = JetBrains_Mono({
   subsets: ["latin"], weight: ["400", "600"], variable: "--font-mono", display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "Crescent Index — 长文、札记与项目",
-  description: "记录进展，整理方法，分享成果。一份持续更新的个人刊物。",
-  icons: {
-    icon: siteBranding.faviconUrl,
-  },
-  alternates: { types: { "application/rss+xml": "/rss.xml" } },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const branding = await loadSiteBranding();
+  return {
+    title: "Crescent Index — 长文、札记与项目",
+    description: "记录进展，整理方法，分享成果。一份持续更新的个人刊物。",
+    icons: {
+      icon: branding.faviconUrl,
+    },
+    alternates: { types: { "application/rss+xml": "/rss.xml" } },
+  };
+}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

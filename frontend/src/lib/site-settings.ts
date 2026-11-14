@@ -1,7 +1,7 @@
 const SITE_SETTINGS_SCOPE = "site";
 const BRANDING_SETTINGS_GROUP_KEY = "branding";
 
-const brandingSettingKeys = [
+export const brandingSettingKeys = [
   "siteLogoUrl",
   "adminLogoUrl",
   "defaultAvatarUrl",
@@ -22,7 +22,16 @@ export type SiteSettingRow = {
 
 export type SiteBranding = Record<BrandingSettingKey, string>;
 
-const brandingSettingRows: SiteSettingRow[] = [
+export type PublicSettingLike = {
+  scope: string;
+  group_key: string;
+  key: string;
+  value: unknown;
+  value_type: string;
+};
+
+/** 数据库无记录或接口失败时使用的默认品牌资源。 */
+export const brandingSettingRows: SiteSettingRow[] = [
   {
     scope: SITE_SETTINGS_SCOPE,
     group_key: BRANDING_SETTINGS_GROUP_KEY,
@@ -65,15 +74,44 @@ const brandingSettingRows: SiteSettingRow[] = [
   },
 ];
 
-export const siteBranding = resolveSiteBranding(brandingSettingRows);
+export const defaultSiteBranding = resolveSiteBranding(brandingSettingRows);
 
-function resolveSiteBranding(rows: SiteSettingRow[]): SiteBranding {
+export function mergeBrandingSettings(settings: PublicSettingLike[]): SiteSettingRow[] {
+  return brandingSettingRows.map((row) => {
+    const saved = settings.find(
+      (item) =>
+        item.scope === SITE_SETTINGS_SCOPE &&
+        item.group_key === BRANDING_SETTINGS_GROUP_KEY &&
+        isBrandingSettingKey(item.key) &&
+        item.key === row.key,
+    );
+
+    if (!saved || saved.value_type !== "string" || typeof saved.value !== "string") {
+      return row;
+    }
+
+    return {
+      ...row,
+      value: saved.value,
+    };
+  });
+}
+
+export function resolveSiteBranding(rows: SiteSettingRow[]): SiteBranding {
   const branding = {} as SiteBranding;
+  const defaults = defaultSiteBranding;
 
   for (const key of brandingSettingKeys) {
-    const row = rows.find((item) => item.scope === SITE_SETTINGS_SCOPE && item.group_key === BRANDING_SETTINGS_GROUP_KEY && item.key === key);
-    branding[key] = row?.value ?? "";
+    const row = rows.find(
+      (item) => item.scope === SITE_SETTINGS_SCOPE && item.group_key === BRANDING_SETTINGS_GROUP_KEY && item.key === key,
+    );
+    const value = row?.value?.trim() ?? "";
+    branding[key] = value || defaults[key];
   }
 
   return branding;
+}
+
+function isBrandingSettingKey(value: string): value is BrandingSettingKey {
+  return brandingSettingKeys.includes(value as BrandingSettingKey);
 }
