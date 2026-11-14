@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   FileText,
   PenLine,
@@ -9,9 +11,8 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { ArticleEditorWorkspace } from "@/components/admin/articleEditorWorkspace";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -20,13 +21,9 @@ import {
   type ArticleListItem,
   type ArticleStatus,
 } from "@/lib/api/articles";
-
-function extractErrorMessage(err: unknown, fallback: string): string {
-  if (err && typeof err === "object" && "message" in err) {
-    return (err as { message: string }).message;
-  }
-  return fallback;
-}
+import { errorMessage } from "@/lib/utils";
+import { useConfirm } from "@/components/ui/confirm";
+import { FilterChip } from "@/components/ui/filterChip";
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
@@ -52,11 +49,11 @@ function statusLabel(status: ArticleStatus): string {
 }
 
 export function ArticleWorkspace() {
+  const router = useRouter();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeView, setActiveView] = useState<"list" | "editor">("list");
-  const [editingId, setEditingId] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<ArticleStatus | "">("");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -70,14 +67,13 @@ export function ArticleWorkspace() {
       });
       setArticles(result.items);
     } catch (err) {
-      push(extractErrorMessage(err, "加载文章列表失败"), "error");
+      push(errorMessage(err, "加载文章列表失败"), "error");
     } finally {
       setLoading(false);
     }
   }, [push, searchQuery, statusFilter]);
 
   useEffect(() => {
-    if (activeView !== "list") return;
     let active = true;
     void (async () => {
       setLoading(true);
@@ -89,7 +85,7 @@ export function ArticleWorkspace() {
         });
         if (active) setArticles(result.items);
       } catch (err) {
-        if (active) push(extractErrorMessage(err, "加载文章列表失败"), "error");
+        if (active) push(errorMessage(err, "加载文章列表失败"), "error");
       } finally {
         if (active) setLoading(false);
       }
@@ -97,40 +93,17 @@ export function ArticleWorkspace() {
     return () => {
       active = false;
     };
-  }, [activeView, push, searchQuery, statusFilter]);
-
-  function handleNew() {
-    setEditingId(null);
-    setActiveView("editor");
-  }
-
-  function handleEdit(article: ArticleListItem) {
-    setEditingId(article.id);
-    setActiveView("editor");
-  }
+  }, [push, searchQuery, statusFilter]);
 
   async function handleDelete(article: ArticleListItem) {
-    if (!confirm(`确定删除「${article.title || "未命名文章"}」吗？`)) return;
+    if (!(await confirm({ title: `删除「${article.title || "未命名文章"}」？`, description: "删除后不可恢复。", confirmLabel: "删除", danger: true }))) return;
     try {
       await deleteAdminArticle(article.id);
       push("文章已删除", "success");
       await fetchArticles();
     } catch (err) {
-      push(extractErrorMessage(err, "删除失败"), "error");
+      push(errorMessage(err, "删除失败"), "error");
     }
-  }
-
-  if (activeView === "editor") {
-    return (
-      <ArticleEditorWorkspace
-        initialArticleId={editingId}
-        key={editingId ?? "new"}
-        onBack={() => {
-          setActiveView("list");
-          setEditingId(null);
-        }}
-      />
-    );
   }
 
   return (
@@ -143,11 +116,11 @@ export function ArticleWorkspace() {
               文章管理
             </h1>
             <p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--muted)]">
-              管理笔记草稿与已发布内容。可从列表进入编辑、保存草稿、发布或删除。
+              管理笔记草稿与已发布内容。从列表进入编辑页，保存草稿、发布或删除。
             </p>
-            <Button className="mt-4" icon={<Plus size={15} />} variant="primary" onClick={handleNew}>
+            <ButtonLink className="mt-4" href="/admin/postManagement/new" icon={<Plus size={15} />} variant="primary">
               新建文章
-            </Button>
+            </ButtonLink>
           </Panel>
 
           <Panel className="lab-card p-5">
@@ -163,27 +136,18 @@ export function ArticleWorkspace() {
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               {(["", "draft", "published", "archived"] as const).map((value) => (
-                <button
-                  className={`rounded-full border px-3 py-1.5 font-lab-mono text-xs transition-colors ${
-                    statusFilter === value
-                      ? "border-[var(--teal)] bg-[var(--teal-soft)] text-[var(--teal)]"
-                      : "border-[var(--border-soft)] bg-[var(--surface-field)] text-[var(--muted)]"
-                  }`}
-                  key={value || "all"}
-                  type="button"
-                  onClick={() => setStatusFilter(value)}
-                >
+                <FilterChip active={statusFilter === value} key={value || "all"} onClick={() => setStatusFilter(value)}>
                   {value === "" ? "全部" : statusLabel(value)}
-                </button>
+                </FilterChip>
               ))}
             </div>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <div className="rounded-[var(--radius)] border border-[var(--border-soft)] bg-[var(--surface-field)] p-3">
-                <span className="font-lab-mono text-[10px] uppercase text-[var(--muted-low)]">合计</span>
+                <span className="font-lab-mono text-xs uppercase text-[var(--muted-low)]">合计</span>
                 <strong className="mt-1 block text-2xl text-[var(--text-strong)]">{articles.length}</strong>
               </div>
               <div className="rounded-[var(--radius)] border border-[var(--border-soft)] bg-[var(--surface-field)] p-3">
-                <span className="font-lab-mono text-[10px] uppercase text-[var(--muted-low)]">已发布</span>
+                <span className="font-lab-mono text-xs uppercase text-[var(--muted-low)]">已发布</span>
                 <strong className="mt-1 block text-2xl text-[var(--text-strong)]">
                   {articles.filter((item) => item.status === "published").length}
                 </strong>
@@ -208,19 +172,15 @@ export function ArticleWorkspace() {
           ) : articles.length === 0 ? (
             <div className="px-5 py-16 text-center">
               <p className="font-lab-mono text-sm text-[var(--muted)]">还没有文章，先写一篇吧。</p>
-              <Button className="mt-4" icon={<PenLine size={15} />} variant="secondary" onClick={handleNew}>
+              <ButtonLink className="mt-4" href="/admin/postManagement/new" icon={<PenLine size={15} />} variant="secondary">
                 开始写作
-              </Button>
+              </ButtonLink>
             </div>
           ) : (
             <ul className="article-admin-list">
               {articles.map((article) => (
                 <li className="article-admin-item" key={article.id}>
-                  <button
-                    className="article-admin-item-main"
-                    type="button"
-                    onClick={() => handleEdit(article)}
-                  >
+                  <Link className="article-admin-item-main" href={`/admin/postManagement/${article.id}`}>
                     <div className="article-admin-item-tags">
                       <Badge tone={statusTone(article.status)}>{statusLabel(article.status)}</Badge>
                       {article.is_pinned && (
@@ -241,12 +201,12 @@ export function ArticleWorkspace() {
                       <span>{article.reading_time_minutes || 1} 分钟</span>
                       <span>{article.view_count} 次阅读</span>
                     </p>
-                  </button>
+                  </Link>
                   <div className="article-admin-item-actions">
                     <button
                       className="article-admin-action article-admin-action-delete"
                       type="button"
-                      onClick={() => handleDelete(article)}
+                      onClick={() => void handleDelete(article)}
                     >
                       <Trash2 size={14} strokeWidth={2} />
                       删除
@@ -254,7 +214,7 @@ export function ArticleWorkspace() {
                     <button
                       className="article-admin-action article-admin-action-edit"
                       type="button"
-                      onClick={() => handleEdit(article)}
+                      onClick={() => router.push(`/admin/postManagement/${article.id}`)}
                     >
                       <PenLine size={14} strokeWidth={2} />
                       编辑
