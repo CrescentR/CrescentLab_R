@@ -78,7 +78,7 @@ func (r *Repository) List(ctx context.Context, filter ListFilter) (ListResult, e
 }
 
 func buildArticleListQueries(driver string, filter ListFilter, page, pageSize int) (string, []any, string, []any) {
-	where := []string{"a.deleted_at IS NULL"}
+	where := []string{"a.deleted_at IS NULL", "(c.deleted_at IS NULL OR c.id IS NULL)"}
 	args := []any{}
 	if filter.Public {
 		where = append(where, "a.visibility = 'public'")
@@ -122,7 +122,7 @@ func (r *Repository) GetBySlug(ctx context.Context, slug string) (Article, error
 		query = convertPlaceholders(query)
 	}
 
-	return scanArticleRow(r.db.QueryRowContext(ctx, query, slug), "get article by slug")
+	return r.scanArticleRow(ctx, r.db.QueryRowContext(ctx, query, slug), "get article by slug")
 }
 
 func (r *Repository) GetByID(ctx context.Context, id int64) (Article, error) {
@@ -136,10 +136,10 @@ func (r *Repository) GetByID(ctx context.Context, id int64) (Article, error) {
 		query = convertPlaceholders(query)
 	}
 
-	return scanArticleRow(r.db.QueryRowContext(ctx, query, id), "get article by id")
+	return r.scanArticleRow(ctx, r.db.QueryRowContext(ctx, query, id), "get article by id")
 }
 
-func scanArticleRow(row *sql.Row, op string) (Article, error) {
+func (r *Repository) scanArticleRow(ctx context.Context, row *sql.Row, op string) (Article, error) {
 	var article Article
 	var status string
 	var revisionsJSON string
@@ -162,6 +162,11 @@ func scanArticleRow(row *sql.Row, op string) (Article, error) {
 		return Article{}, fmt.Errorf("decode article revisions: %w", err)
 	}
 	article.Status = ArticleStatus(status)
+	tags, err := r.ListArticleTags(ctx, article.ID)
+	if err != nil {
+		return Article{}, fmt.Errorf("load article tags: %w", err)
+	}
+	article.Tags = tags
 	return article, nil
 }
 
@@ -181,6 +186,9 @@ func (r *Repository) Create(ctx context.Context, input CreateInput) (Article, er
 		return Article{}, err
 	}
 	if err := projectref.Validate(ctx, r.db, r.driver, input.ProjectID); err != nil {
+		return Article{}, err
+	}
+	if err := r.ValidateCategoryID(ctx, input.CategoryID); err != nil {
 		return Article{}, err
 	}
 
@@ -203,13 +211,19 @@ func (r *Repository) Create(ctx context.Context, input CreateInput) (Article, er
 		input.CoverURL, status, sourceFormat, input.WordCount, input.ReadingTimeMinutes, input.ProjectID, string(revisionsJSON), input.TitleEmphasis,
 	}
 
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Article{}, err
+	}
+	defer tx.Rollback()
+
 	var id int64
 	if returnsID {
-		if err := r.db.QueryRowContext(ctx, query, args...).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, query, args...).Scan(&id); err != nil {
 			return Article{}, normalizeArticleWriteError("create article", err)
 		}
 	} else {
-		result, err := r.db.ExecContext(ctx, query, args...)
+		result, err := tx.ExecContext(ctx, query, args...)
 		if err != nil {
 			return Article{}, normalizeArticleWriteError("create article", err)
 		}
@@ -217,6 +231,12 @@ func (r *Repository) Create(ctx context.Context, input CreateInput) (Article, er
 		if err != nil {
 			return Article{}, fmt.Errorf("create article last insert id: %w", err)
 		}
+	}
+	if err := r.ReplaceArticleTags(ctx, tx, id, input.Tags); err != nil {
+		return Article{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Article{}, err
 	}
 
 	article, err := r.GetByID(ctx, id)
@@ -250,6 +270,9 @@ func (r *Repository) Update(ctx context.Context, id int64, input CreateInput) (A
 	if err := projectref.Validate(ctx, r.db, r.driver, input.ProjectID); err != nil {
 		return Article{}, err
 	}
+	if err := r.ValidateCategoryID(ctx, input.CategoryID); err != nil {
+		return Article{}, err
+	}
 
 	status := input.Status
 	if status == "" {
@@ -277,7 +300,13 @@ WHERE id = ? AND deleted_at IS NULL`
 		query = convertPlaceholders(query)
 	}
 
-	result, err := r.db.ExecContext(ctx, query,
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Article{}, err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, query,
 		input.CategoryID, input.Title, input.Slug, input.Excerpt, input.ContentMD,
 		input.CoverURL, status, sourceFormat,
 		input.ContentHTML, input.WordCount, input.ReadingTimeMinutes, input.ProjectID, string(revisionsJSON), input.TitleEmphasis,
@@ -291,6 +320,12 @@ WHERE id = ? AND deleted_at IS NULL`
 	}
 	if rowsAffected == 0 {
 		return Article{}, sql.ErrNoRows
+	}
+	if err := r.ReplaceArticleTags(ctx, tx, id, input.Tags); err != nil {
+		return Article{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Article{}, err
 	}
 
 	article, err := r.GetByID(ctx, id)

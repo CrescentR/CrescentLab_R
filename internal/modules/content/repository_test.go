@@ -55,7 +55,7 @@ func TestRepositoryListWithSearch(t *testing.T) {
 func TestBuildArticleListQueriesPostgresSearchUsesContinuousPlaceholders(t *testing.T) {
 	countQuery, countArgs, listQuery, listArgs := buildArticleListQueries("postgres", ListFilter{Search: "post"}, 2, 5)
 
-	wantCountQuery := "SELECT COUNT(*) FROM articles a LEFT JOIN post_categories c ON a.category_id = c.id WHERE a.deleted_at IS NULL AND (a.title LIKE $1 OR a.excerpt LIKE $2)"
+	wantCountQuery := "SELECT COUNT(*) FROM articles a LEFT JOIN post_categories c ON a.category_id = c.id WHERE a.deleted_at IS NULL AND (c.deleted_at IS NULL OR c.id IS NULL) AND (a.title LIKE $1 OR a.excerpt LIKE $2)"
 	if countQuery != wantCountQuery {
 		t.Fatalf("count query = %q, want %q", countQuery, wantCountQuery)
 	}
@@ -64,7 +64,7 @@ func TestBuildArticleListQueriesPostgresSearchUsesContinuousPlaceholders(t *test
 		t.Fatalf("count args = %#v, want %#v", countArgs, wantCountArgs)
 	}
 
-	wantListQuery := "SELECT a.id, a.public_id, a.title, a.slug, a.excerpt, a.cover_url, a.status, a.is_pinned, a.view_count, a.comment_count, a.reading_time_minutes, a.published_at, a.created_at, a.updated_at, a.category_id, COALESCE(c.name, ''), a.project_id, a.title_emphasis FROM articles a LEFT JOIN post_categories c ON a.category_id = c.id WHERE a.deleted_at IS NULL AND (a.title LIKE $1 OR a.excerpt LIKE $2) ORDER BY a.is_pinned DESC, a.pin_sort DESC, COALESCE(a.published_at, a.created_at) DESC LIMIT $3 OFFSET $4"
+	wantListQuery := "SELECT a.id, a.public_id, a.title, a.slug, a.excerpt, a.cover_url, a.status, a.is_pinned, a.view_count, a.comment_count, a.reading_time_minutes, a.published_at, a.created_at, a.updated_at, a.category_id, COALESCE(c.name, ''), a.project_id, a.title_emphasis FROM articles a LEFT JOIN post_categories c ON a.category_id = c.id WHERE a.deleted_at IS NULL AND (c.deleted_at IS NULL OR c.id IS NULL) AND (a.title LIKE $1 OR a.excerpt LIKE $2) ORDER BY a.is_pinned DESC, a.pin_sort DESC, COALESCE(a.published_at, a.created_at) DESC LIMIT $3 OFFSET $4"
 	if listQuery != wantListQuery {
 		t.Fatalf("list query = %q, want %q", listQuery, wantListQuery)
 	}
@@ -480,7 +480,22 @@ CREATE TABLE post_categories (
   article_count INTEGER NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted_at DATETIME,
   CHECK (article_count >= 0)
+);
+
+CREATE TABLE tags (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  slug TEXT NOT NULL UNIQUE,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE article_tags (
+  article_id INTEGER NOT NULL,
+  tag_id INTEGER NOT NULL,
+  PRIMARY KEY (article_id, tag_id)
 );
 
 CREATE TABLE articles (

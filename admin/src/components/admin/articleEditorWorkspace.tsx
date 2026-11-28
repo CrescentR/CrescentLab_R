@@ -25,12 +25,11 @@ import {
   updateAdminArticle,
   publishAdminArticle,
   previewArticle,
-  listAdminCollections,
-  type Collection,
   type ArticleInput,
   type ArticleStatus,
 } from "@/lib/api/articles";
 import { ProjectAssociationField } from "@/components/admin/projectAssociationField";
+import { listAdminCollections, type CollectionItem as Collection } from "@/lib/api/collections";
 import { highlightCodeBlocks } from "@/lib/codeHighlight";
 import { errorMessage, escapeHtml } from "@/lib/utils";
 import { useConfirm } from "@/components/ui/confirm";
@@ -45,6 +44,7 @@ type ArticleFormState = {
   excerpt: string;
   content_html: string;
   cover_url: string;
+  tagText: string;
 };
 
 type SaveStatus = "idle" | "saving" | "saved";
@@ -70,11 +70,19 @@ function createEmptyForm(): ArticleFormState {
     excerpt: "",
     content_html: "<p></p>",
     cover_url: "",
+    tagText: "",
   };
 }
 
 function snapshotForm(form: ArticleFormState): string {
   return JSON.stringify(form);
+}
+
+function parseTags(tagText: string): string[] {
+  return tagText
+    .split(/[,，]/)
+    .map((tag) => tag.trim())
+    .filter(Boolean);
 }
 
 function buildApiInput(form: ArticleFormState, status: ArticleStatus): ArticleInput {
@@ -83,6 +91,7 @@ function buildApiInput(form: ArticleFormState, status: ArticleStatus): ArticleIn
     title_emphasis: form.title_emphasis,
     revisions: form.revisions,
     category_id: form.category_id,
+    tags: parseTags(form.tagText),
     title: form.title,
     slug: form.slug,
     excerpt: form.excerpt,
@@ -154,6 +163,7 @@ export function ArticleEditorWorkspace({
           excerpt: detail.excerpt || "",
           content_html: detail.content_html || "<p></p>",
           cover_url: detail.cover_url || "",
+          tagText: (detail.tags ?? []).join(", "),
         };
         setForm(nextForm);
         setSavedSnapshot(snapshotForm(nextForm));
@@ -259,18 +269,7 @@ export function ArticleEditorWorkspace({
         setArticleId(created.id);
         router.replace(`/admin/postManagement/${created.id}`);
       }
-      const result = await publishAdminArticle(targetId, {
-        project_id: form.project_id,
-        title_emphasis: form.title_emphasis,
-        revisions: form.revisions,
-        category_id: form.category_id,
-        title: form.title,
-        slug: form.slug,
-        excerpt: form.excerpt,
-        content_html: form.content_html,
-        cover_url: form.cover_url,
-        source_format: "tiptap",
-      });
+      const result = await publishAdminArticle(targetId, buildApiInput(form, "published"));
       setStatus(result.status);
       markSaved(form);
       push("文章已发布", "success");
@@ -492,6 +491,15 @@ export function ArticleEditorWorkspace({
         </select>
         {collectionsError ? <p className="mt-2 text-xs text-[var(--danger)]">{collectionsError}</p> : null}
       </label>
+      <Field
+        className="article-meta-field"
+        inputClassName="article-meta-input"
+        label="标签"
+        meta={<span className="text-xs text-[var(--muted)]">与札记共用，逗号分隔</span>}
+        placeholder="例如：方法, 随笔"
+        value={form.tagText}
+        onChange={(v) => updateField("tagText", v)}
+      />
       <Field
         className="article-meta-field"
         inputClassName="article-meta-input article-meta-textarea"

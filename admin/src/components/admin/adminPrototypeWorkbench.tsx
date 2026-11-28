@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Beaker,
   Pencil,
@@ -11,9 +11,11 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { useToast } from "@/components/ui/toast";
-import { cn } from "@/lib/utils";
+import { useConfirm } from "@/components/ui/confirm";
+import { FilterChip } from "@/components/ui/filterChip";
 
 export type PrototypeItem = {
   id: string;
@@ -73,6 +75,7 @@ export function AdminPrototypeWorkbench({
   emptyHint,
 }: AdminPrototypeWorkbenchProps) {
   const { push } = useToast();
+  const confirm = useConfirm();
   const [items, setItems] = useState<PrototypeItem[]>(seedItems);
   const [hydrated, setHydrated] = useState(false);
   const [query, setQuery] = useState("");
@@ -146,8 +149,8 @@ export function AdminPrototypeWorkbench({
     push(isNew ? "雏形记录已创建（本地）" : "雏形记录已更新（本地）", "success");
   }
 
-  function handleDelete(id: string) {
-    if (!confirm("确定删除这条雏形记录吗？")) return;
+  async function handleDelete(id: string) {
+    if (!(await confirm({ title: "删除这条原型记录？", confirmLabel: "删除", danger: true }))) return;
     setItems((prev) => prev.filter((item) => item.id !== id));
     if (editing?.id === id) {
       setEditing(null);
@@ -156,8 +159,8 @@ export function AdminPrototypeWorkbench({
     push("已删除本地雏形记录", "success");
   }
 
-  function handleReset() {
-    if (!confirm("重置为初始示例数据？当前本地修改会丢失。")) return;
+  async function handleReset() {
+    if (!(await confirm({ title: "重置为初始示例数据？", description: "当前本地修改会丢失。", confirmLabel: "重置", danger: true }))) return;
     setItems(seedItems);
     setEditing(null);
     push("已恢复示例数据", "info");
@@ -182,7 +185,7 @@ export function AdminPrototypeWorkbench({
             </div>
             <h1 className="mt-4 font-lab-display text-3xl font-semibold text-[var(--text-strong)]">{title}</h1>
             <p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--muted)]">{description}</p>
-            <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-[var(--amber)]/30 bg-[var(--amber-soft)] px-3 py-1 font-lab-mono text-[11px] text-[var(--amber)]">
+            <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-[var(--amber)]/30 bg-[var(--amber-soft)] px-3 py-1 font-lab-mono text-xs text-[var(--amber)]">
               <Beaker size={12} />
               数据保存在浏览器本地，尚未接入后端 API
             </p>
@@ -223,11 +226,11 @@ export function AdminPrototypeWorkbench({
             </div>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <div className="rounded-[var(--radius)] border border-[var(--border-soft)] bg-[var(--surface-field)] p-3">
-                <span className="font-lab-mono text-[10px] uppercase text-[var(--muted-low)]">记录</span>
+                <span className="font-lab-mono text-xs uppercase text-[var(--muted-low)]">记录</span>
                 <strong className="mt-1 block text-2xl text-[var(--text-strong)]">{items.length}</strong>
               </div>
               <div className="rounded-[var(--radius)] border border-[var(--border-soft)] bg-[var(--surface-field)] p-3">
-                <span className="font-lab-mono text-[10px] uppercase text-[var(--muted-low)]">筛选结果</span>
+                <span className="font-lab-mono text-xs uppercase text-[var(--muted-low)]">筛选结果</span>
                 <strong className="mt-1 block text-2xl text-[var(--text-strong)]">{filtered.length}</strong>
               </div>
             </div>
@@ -267,20 +270,7 @@ export function AdminPrototypeWorkbench({
                 />
               </div>
               <div className="space-y-4">
-                <div>
-                  <span className="font-lab-mono text-xs text-[var(--muted)]">状态</span>
-                  <select
-                    className="field-surface mt-2 block w-full rounded-[var(--radius)] px-4 py-3 text-sm outline-none"
-                    value={editing.status}
-                    onChange={(event) => setEditing({ ...editing, status: event.target.value })}
-                  >
-                    {statuses.map((status) => (
-                      <option key={status.value} value={status.value}>
-                        {status.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <SelectField label="状态" onChange={(value) => setEditing({ ...editing, status: value })} options={statuses} value={editing.status} />
                 <Button variant="primary" onClick={handleSave}>
                   保存到本地
                 </Button>
@@ -340,27 +330,3 @@ export function AdminPrototypeWorkbench({
   );
 }
 
-function FilterChip({
-  active,
-  children,
-  onClick,
-}: {
-  active: boolean;
-  children: ReactNode;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      className={cn(
-        "rounded-full border px-3 py-1.5 font-lab-mono text-xs transition-colors",
-        active
-          ? "border-[var(--teal)] bg-[var(--teal-soft)] text-[var(--teal)]"
-          : "border-[var(--border-soft)] bg-[var(--surface-field)] text-[var(--muted)]",
-      )}
-      type="button"
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
-}

@@ -9,17 +9,20 @@ import { buttonPress } from "@/components/home/motionConfig";
 type ButtonProps = HTMLMotionProps<"button"> & {
   children: ReactNode;
   icon?: ReactNode;
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: ButtonVariant;
 };
 
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+
 const variants = {
-  primary: "bg-[var(--blue)] text-white shadow-[var(--shadow-tight)] hover:bg-[var(--teal)]",
+  primary: "bg-[var(--blue)] text-[var(--background)] shadow-[var(--shadow-tight)] hover:brightness-110",
   secondary: "border border-[var(--border)] bg-[var(--surface)] text-[var(--text-strong)] hover:border-[var(--text-strong)] hover:bg-[var(--surface-raised)]",
   ghost: "text-[var(--muted)] hover:bg-[var(--surface-field)] hover:text-[var(--text-strong)]",
+  danger: "bg-[var(--danger)] text-white hover:brightness-110",
 };
 
 const baseClass =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-[8px] px-4 font-lab-mono text-sm font-medium transition-[background,border-color,color,filter,transform] duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-[var(--radius)] px-4 text-sm font-semibold transition-[background,border-color,color,filter,transform] duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45";
 
 export function Button({ children, icon, variant = "secondary", className, type = "button", ...props }: ButtonProps) {
   return (
@@ -39,7 +42,7 @@ type ButtonLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
   href: string;
   children: ReactNode;
   icon?: ReactNode;
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: ButtonVariant;
 };
 
 export function ButtonLink({ children, href, icon, variant = "secondary", className, ...props }: ButtonLinkProps) {

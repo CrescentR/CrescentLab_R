@@ -7,6 +7,7 @@ import {
   BookOpen,
   FileText,
   Flame,
+  Tags,
   Gauge,
   HardDrive,
   Home,
@@ -42,6 +43,8 @@ const navGroups = [
     items: [
       { href: "/admin/postManagement", label: "文章", icon: FileText },
       { href: "/admin/notes", label: "札记", icon: PenLine },
+      { href: "/admin/collections", label: "合集", icon: BookOpen },
+      { href: "/admin/tags", label: "标签", icon: Tags },
     ],
   },
   { label: "", items: [{ href: "/admin/projects", label: "项目", icon: Flame }] },

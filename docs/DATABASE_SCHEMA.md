@@ -10,7 +10,9 @@
 
 数据库由人工创建，SQL 由人工导入，不做自动 migration，不做应用启动时自动建表或补列。`schema.sql` 是表结构的唯一来源；新增表或字段时必须同时更新两个 `schema.sql`，并为已有库提供同日期的升级 SQL。
 
-应用启动不检查表结构；`GET /healthz/ready` 会检查已挂载模块依赖的全部表，缺表时返回 503，Docker Compose 中前台与后台会因此等待后端就绪。
+应用启动不检查表结构；`GET /healthz/ready` 会检查已挂载模块依赖的全部表，缺表时返回 503。Docker Compose 只等后端进程存活（`/healthz/live`）后启动前台与后台，缺表不会挡住容器启动。
+
+当前已挂载的表是 `users`、`auth_tokens`、`settings`、`articles`、`post_categories`、`comments`、`projects`、`project_artifacts`、`notes`、`tags`、`note_tags`、`storage_policies`、`files`。札记和项目进展都在 `notes`，用 `kind` 区分。项目页面文件不进数据库，由 `project_artifacts.public_id` 和配置里的页面根目录拼出路径。下文的模块表仍是远期覆盖范围，不是当前已建表清单。
 
 示例：
 

@@ -26,9 +26,9 @@ export function useToast() {
 }
 
 const toneConfig: Record<ToastTone, { icon: typeof Info; color: string }> = {
-  success: { icon: CheckCircle2, color: "var(--green)" },
-  error: { icon: XCircle, color: "var(--rose)" },
-  info: { icon: Info, color: "var(--cyan)" },
+  success: { icon: CheckCircle2, color: "var(--success)" },
+  error: { icon: XCircle, color: "var(--danger)" },
+  info: { icon: Info, color: "var(--blue)" },
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -53,7 +53,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             return (
               <motion.div
                 animate={{ opacity: 1, x: 0 }}
-                className="pointer-events-auto flex min-w-[260px] items-center gap-3 rounded-[10px] border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-soft)]"
+                className="pointer-events-auto flex min-w-[260px] items-center gap-3 rounded-[var(--radius)] border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-soft)]"
                 exit={{ opacity: 0, x: 40 }}
                 initial={{ opacity: 0, x: 40 }}
                 key={toast.id}

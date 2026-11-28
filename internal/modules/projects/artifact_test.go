@@ -77,17 +77,18 @@ func TestArtifactVersionsPublishAndRollback(t *testing.T) {
 	if _, err := db.Exec(string(schema)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO projects (id, name, slug) VALUES (1, 'Demo', 'demo')"); err != nil {
+	if _, err := db.Exec("INSERT INTO projects (id, name, slug, phase, status) VALUES (1, 'Demo', 'demo', 'live', 'published')"); err != nil {
 		t.Fatal(err)
 	}
 
 	repository := NewRepository(db, "sqlite")
 	root := t.TempDir()
-	first, err := repository.CreateArtifact(context.Background(), 1, "first", "index.html", strings.NewReader("<h1>first</h1>"), root)
+	repository.SetPagesRoot(root)
+	first, err := repository.CreateArtifact(context.Background(), 1, "first", "index.html", strings.NewReader("<h1>first</h1>"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := repository.CreateArtifact(context.Background(), 1, "second", "index.html", strings.NewReader("<h1>second</h1>"), root)
+	second, err := repository.CreateArtifact(context.Background(), 1, "second", "index.html", strings.NewReader("<h1>second</h1>"))
 	if err != nil {
 		t.Fatal(err)
 	}

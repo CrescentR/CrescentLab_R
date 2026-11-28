@@ -20,10 +20,17 @@ import (
 )
 
 const (
-	maxArtifactUploadSize = 50 << 20
-	maxArtifactFiles      = 1000
-	maxArtifactExtracted  = 200 << 20
+	maxArtifactFiles     = 1000
+	maxArtifactExtracted = 200 << 20
 )
+
+var maxArtifactUploadSize int64 = 50 << 20
+
+type inputError string
+
+func (e inputError) Error() string { return string(e) }
+
+var ErrPublishedArtifact = errors.New("published page version cannot be deleted")
 
 var allowedArtifactExtensions = map[string]bool{
 	".html": true, ".htm": true, ".css": true, ".js": true, ".mjs": true,
@@ -42,7 +49,6 @@ type ProjectArtifact struct {
 	Version     int        `json:"version"`
 	Label       string     `json:"label"`
 	SourceType  string     `json:"source_type"`
-	EntryPath   string     `json:"entry_path"`
 	SizeBytes   int64      `json:"size_bytes"`
 	SHA256      string     `json:"sha256"`
 	IsPublished bool       `json:"is_published"`
@@ -50,17 +56,17 @@ type ProjectArtifact struct {
 	CreatedAt   time.Time  `json:"created_at"`
 }
 
-func (r *Repository) CreateArtifact(ctx context.Context, projectID int64, label, filename string, source io.Reader, root string) (ProjectArtifact, error) {
+func (r *Repository) CreateArtifact(ctx context.Context, projectID int64, label, filename string, source io.Reader) (ProjectArtifact, error) {
 	if _, err := r.GetByID(ctx, projectID); err != nil {
 		return ProjectArtifact{}, err
 	}
 	extension := strings.ToLower(filepath.Ext(filename))
 	if extension != ".html" && extension != ".htm" && extension != ".zip" {
-		return ProjectArtifact{}, errors.New("only HTML and ZIP artifacts are supported")
+		return ProjectArtifact{}, inputError("only HTML and ZIP pages are supported")
 	}
 
 	publicID := uuid.NewString()
-	target := filepath.Join(root, publicID)
+	target := filepath.Join(r.pagesRoot, publicID)
 	if err := os.MkdirAll(target, 0o750); err != nil {
 		return ProjectArtifact{}, fmt.Errorf("create artifact directory: %w", err)
 	}
@@ -82,7 +88,7 @@ func (r *Repository) CreateArtifact(ctx context.Context, projectID int64, label,
 		return ProjectArtifact{}, fmt.Errorf("write artifact upload: %w", errors.Join(copyErr, closeErr))
 	}
 	if size > maxArtifactUploadSize {
-		return ProjectArtifact{}, errors.New("artifact exceeds the 50 MB upload limit")
+		return ProjectArtifact{}, inputError("artifact exceeds the upload limit")
 	}
 
 	sourceType := "html"
@@ -96,7 +102,7 @@ func (r *Repository) CreateArtifact(ctx context.Context, projectID int64, label,
 	}
 	_ = os.Remove(temporary.Name())
 	if _, err := os.Stat(filepath.Join(target, "index.html")); err != nil {
-		return ProjectArtifact{}, errors.New("artifact must contain index.html at its root")
+		return ProjectArtifact{}, inputError("page must contain index.html at its root")
 	}
 
 	versionQuery := "SELECT COALESCE(MAX(version), 0) + 1 FROM project_artifacts WHERE project_id = ?"
@@ -109,12 +115,12 @@ func (r *Repository) CreateArtifact(ctx context.Context, projectID int64, label,
 	}
 
 	digest := hex.EncodeToString(hash.Sum(nil))
-	insert := "INSERT INTO project_artifacts (project_id, public_id, version, label, source_type, storage_path, size_bytes, sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+	insert := "INSERT INTO project_artifacts (project_id, public_id, version, label, source_type, size_bytes, sha256) VALUES (?, ?, ?, ?, ?, ?, ?)"
 	if r.driver == "postgres" {
 		insert = convertPlaceholders(insert) + " RETURNING id"
 	}
 	var id int64
-	args := []any{projectID, publicID, version, strings.TrimSpace(label), sourceType, target, size, digest}
+	args := []any{projectID, publicID, version, strings.TrimSpace(label), sourceType, size, digest}
 	if r.driver == "postgres" {
 		err = r.db.QueryRowContext(ctx, insert, args...).Scan(&id)
 	} else {
@@ -132,7 +138,7 @@ func (r *Repository) CreateArtifact(ctx context.Context, projectID int64, label,
 }
 
 func (r *Repository) ListArtifacts(ctx context.Context, projectID int64) ([]ProjectArtifact, error) {
-	query := "SELECT id, project_id, public_id, version, label, source_type, entry_path, size_bytes, sha256, is_published, published_at, created_at FROM project_artifacts WHERE project_id = ? ORDER BY version DESC"
+	query := "SELECT id, project_id, public_id, version, label, source_type, size_bytes, sha256, is_published, published_at, created_at FROM project_artifacts WHERE project_id = ? ORDER BY version DESC"
 	if r.driver == "postgres" {
 		query = convertPlaceholders(query)
 	}
@@ -153,7 +159,7 @@ func (r *Repository) ListArtifacts(ctx context.Context, projectID int64) ([]Proj
 }
 
 func (r *Repository) GetArtifact(ctx context.Context, id int64) (ProjectArtifact, error) {
-	query := "SELECT id, project_id, public_id, version, label, source_type, entry_path, size_bytes, sha256, is_published, published_at, created_at FROM project_artifacts WHERE id = ?"
+	query := "SELECT id, project_id, public_id, version, label, source_type, size_bytes, sha256, is_published, published_at, created_at FROM project_artifacts WHERE id = ?"
 	if r.driver == "postgres" {
 		query = convertPlaceholders(query)
 	}
@@ -188,15 +194,47 @@ func (r *Repository) PublishArtifact(ctx context.Context, projectID, artifactID 
 	return r.GetArtifact(ctx, artifactID)
 }
 
-func (r *Repository) ArtifactFile(ctx context.Context, publicID, requestedPath string) (string, error) {
-	var storagePath string
-	query := "SELECT storage_path FROM project_artifacts WHERE public_id = ?"
+func (r *Repository) UnpublishArtifact(ctx context.Context, projectID int64) error {
+	query := "UPDATE project_artifacts SET is_published = false, published_at = NULL WHERE project_id = ? AND is_published = true"
 	if r.driver == "postgres" {
 		query = convertPlaceholders(query)
 	}
-	if err := r.db.QueryRowContext(ctx, query, publicID).Scan(&storagePath); err != nil {
+	_, err := r.db.ExecContext(ctx, query, projectID)
+	return err
+}
+
+func (r *Repository) DeleteArtifact(ctx context.Context, projectID, artifactID int64) error {
+	item, err := r.GetArtifact(ctx, artifactID)
+	if err != nil {
+		return err
+	}
+	if item.ProjectID != projectID {
+		return sql.ErrNoRows
+	}
+	if item.IsPublished {
+		return ErrPublishedArtifact
+	}
+	directory := filepath.Join(r.pagesRoot, item.PublicID)
+	if err := os.RemoveAll(directory); err != nil {
+		return fmt.Errorf("remove page files: %w", err)
+	}
+	query := "DELETE FROM project_artifacts WHERE id = ? AND project_id = ? AND is_published = false"
+	if r.driver == "postgres" {
+		query = convertPlaceholders(query)
+	}
+	_, err = r.db.ExecContext(ctx, query, artifactID, projectID)
+	return err
+}
+
+func (r *Repository) ArtifactFile(ctx context.Context, publicID, requestedPath string) (string, error) {
+	query := "SELECT public_id FROM project_artifacts WHERE public_id = ?"
+	if r.driver == "postgres" {
+		query = convertPlaceholders(query)
+	}
+	if err := r.db.QueryRowContext(ctx, query, publicID).Scan(&publicID); err != nil {
 		return "", err
 	}
+	storagePath := filepath.Join(r.pagesRoot, publicID)
 	clean := filepath.Clean(strings.TrimPrefix(requestedPath, "/"))
 	if clean == "." {
 		clean = "index.html"
@@ -221,7 +259,7 @@ func (r *Repository) PublishedArtifactFile(ctx context.Context, slug, requestedP
 	query := `SELECT a.public_id
 		FROM project_artifacts a
 		JOIN projects p ON p.id = a.project_id
-		WHERE p.slug = ? AND p.deleted_at IS NULL AND a.is_published = true`
+		WHERE p.slug = ? AND p.deleted_at IS NULL AND p.status = 'published' AND a.is_published = true`
 	if r.driver == "postgres" {
 		query = convertPlaceholders(query)
 	}
@@ -234,27 +272,27 @@ func (r *Repository) PublishedArtifactFile(ctx context.Context, slug, requestedP
 func extractArtifactZIP(sourcePath, target string) error {
 	reader, err := zip.OpenReader(sourcePath)
 	if err != nil {
-		return errors.New("invalid ZIP artifact")
+		return inputError("invalid ZIP artifact")
 	}
 	defer reader.Close()
 	if len(reader.File) > maxArtifactFiles {
-		return errors.New("ZIP artifact contains too many files")
+		return inputError("ZIP artifact contains too many files")
 	}
 	var extracted int64
 	for _, file := range reader.File {
 		clean := filepath.Clean(file.Name)
 		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || file.Mode()&os.ModeSymlink != 0 {
-			return errors.New("ZIP artifact contains an unsafe path")
+			return inputError("ZIP artifact contains an unsafe path")
 		}
 		if file.FileInfo().IsDir() {
 			continue
 		}
 		if !allowedArtifactExtensions[strings.ToLower(filepath.Ext(clean))] {
-			return fmt.Errorf("ZIP artifact contains unsupported file type %q", filepath.Ext(clean))
+			return inputError(fmt.Sprintf("ZIP artifact contains unsupported file type %q", filepath.Ext(clean)))
 		}
 		extracted += int64(file.UncompressedSize64)
 		if extracted > maxArtifactExtracted {
-			return errors.New("ZIP artifact exceeds the 200 MB extracted limit")
+			return inputError("ZIP artifact exceeds the extracted limit")
 		}
 		destination := filepath.Join(target, clean)
 		if err := os.MkdirAll(filepath.Dir(destination), 0o750); err != nil {
@@ -285,7 +323,7 @@ type artifactScanner interface {
 func scanArtifact(scanner artifactScanner) (ProjectArtifact, error) {
 	var item ProjectArtifact
 	var publishedAt sql.NullTime
-	if err := scanner.Scan(&item.ID, &item.ProjectID, &item.PublicID, &item.Version, &item.Label, &item.SourceType, &item.EntryPath, &item.SizeBytes, &item.SHA256, &item.IsPublished, &publishedAt, &item.CreatedAt); err != nil {
+	if err := scanner.Scan(&item.ID, &item.ProjectID, &item.PublicID, &item.Version, &item.Label, &item.SourceType, &item.SizeBytes, &item.SHA256, &item.IsPublished, &publishedAt, &item.CreatedAt); err != nil {
 		return ProjectArtifact{}, err
 	}
 	if publishedAt.Valid {

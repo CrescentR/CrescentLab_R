@@ -12,7 +12,7 @@ services:
       - project_artifacts:/app/data/project-artifacts
       - storage_keys:/app/data/storage
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8091/healthz/ready"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8091/healthz/live"]
       interval: 10s
       timeout: 3s
       retries: 6

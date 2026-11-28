@@ -330,30 +330,6 @@
 .j-about-body section { border-top: 1px solid var(--line); padding-block: 32px; }
 .j-about-body h2 { font: 700 26px/1.5 var(--serif-zh); margin-bottom: 18px; }
 .j-about-body p { color: var(--ink-2); line-height: 1.9; margin-bottom: 18px; }
-.j-project-detail { padding-top: 56px; }
-.j-project-detail-header { border-bottom: 1px solid var(--line); padding-bottom: 36px; }
-.j-project-detail-header h1 { font-family: var(--serif-en), var(--serif-zh); font-size: clamp(44px,6vw,80px); font-style: italic; font-weight: 400; line-height: 1.1; margin: 20px 0 0; overflow-wrap: anywhere; }
-.j-project-detail-tagline { margin-top: 14px; max-width: 34em; font-size: 18px; color: var(--ink-2); }
-.j-phase-steps { list-style: none; display: grid; grid-template-columns: repeat(4,1fr); margin-top: 32px; border-top: 2px solid var(--line); }
-.j-phase-steps li { display: flex; align-items: center; gap: 8px; padding-top: 12px; margin-top: -2px; border-top: 2px solid transparent; color: var(--ink-3); }
-.j-phase-steps li b { font-size: 15px; font-weight: 600; }
-.j-phase-steps li[aria-current="step"] { border-top-color: var(--ink); color: var(--ink); }
-.j-project-detail-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 24px; margin-top: 28px; color: var(--cobalt); font-size: 15px; }
-.j-project-stack { margin-left: auto; color: var(--ink-3); }
-.j-project-closure { margin: 32px 0 0; border-color: var(--orange); }
-.j-project-closure p { color: var(--ink); line-height: 1.8; }
-.j-project-detail-facts { margin-top: 32px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.j-project-process, .j-project-readme { padding-top: 64px; }
-.j-process-list { list-style: none; border-top: 2px solid var(--ink); }
-.j-process-entry { display: grid; grid-template-columns: 104px 56px minmax(0,1fr); gap: 16px; align-items: baseline; padding: 18px 0; border-bottom: 1px solid var(--line); }
-.j-process-entry time { color: var(--ink-3); }
-.j-process-entry .j-tag { justify-self: start; }
-.j-process-entry h3 { font-family: var(--serif-zh); font-weight: 700; font-size: 18px; line-height: 1.5; transition: color .2s; }
-.j-process-entry.is-article h3 { font-size: 20px; }
-.j-process-entry a:hover h3 { color: var(--cobalt); }
-.j-process-entry p { margin-top: 6px; font-size: 14.5px; line-height: 1.75; color: var(--ink-2); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.j-project-readme .j-prose { max-width: 720px; }
-.j-callout { border-left: 3px solid var(--lime); padding: 14px 20px; background: var(--surface); margin-block: 24px; }
 @media (max-width:860px) {
   .j-stats dd { font-size: 36px; }
   .j-sidebar { display: none; }
@@ -365,13 +341,6 @@
   .j-prose { font-size: calc(16.5px * var(--article-font-scale,1)); }
   .j-prose :is(h1,h2) { font-size: 23px; }
   .j-mobile-reading-tools { display: flex; justify-content: flex-end; padding: 24px 20px 0; }
-  .j-project-detail { padding-top: 32px; }
-  .j-project-detail-tagline { font-size: 16px; }
-  .j-phase-steps { grid-template-columns: 1fr 1fr; row-gap: 4px; }
-  .j-project-stack { margin-left: 0; width: 100%; }
-  .j-project-process, .j-project-readme { padding-top: 48px; }
-  .j-process-entry { grid-template-columns: auto minmax(0,1fr); gap: 6px 12px; }
-  .j-process-entry a { grid-column: 1 / -1; }
   .j-about { padding-top: 36px; }
   .j-about-body h2 { font-size: 23px; }
 }

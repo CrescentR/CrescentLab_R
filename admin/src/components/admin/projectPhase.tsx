@@ -1,6 +1,6 @@
-import type { ProjectListItem } from "@/lib/api/projects";
+import type { ProjectPhase } from "@/lib/api/projects";
 
-export type ProjectPhase = ProjectListItem["phase"];
+export type { ProjectPhase };
 
 // 与公开站 frontend/src/lib/journal.ts 的 projectPhases 保持同一套名称与说明。
 export const projectPhases = [
@@ -9,6 +9,10 @@ export const projectPhases = [
   { value: "live", moon: 0.5, name: "满月", label: "已上线", hint: "稳定可用，按反馈迭代" },
   { value: "waning", moon: 0.75, name: "下弦", label: "收尾", hint: "维护、归档或放弃" },
 ] as const;
+
+export function phaseMeta(phase: ProjectPhase) {
+  return projectPhases.find((item) => item.value === phase) ?? null;
+}
 
 export function MoonGlyph({ phase, size = 16 }: { phase: number; size?: number }) {
   const radius = size / 2 - 1;

@@ -9,7 +9,7 @@ test("笔记混排、类型筛选、搜索、合集与加载更多", async ({ pa
   await page.getByRole("group", { name: "内容类型" }).getByRole("button", { name: /^长文/ }).click();
   await expect(page.locator(".j-long-entry")).toHaveCount(2);
   await expect(page.locator(".j-short-entry")).toHaveCount(0);
-  await page.getByRole("group", { name: "内容类型" }).getByRole("button", { name: /^札记/ }).click();
+  await page.getByRole("group", { name: "内容类型" }).getByRole("button", { name: /^进展/ }).click();
   await page.getByRole("searchbox", { name: "搜索笔记" }).fill("验收构建");
   await expect(page.locator(".j-short-entry")).toHaveCount(1);
   await page.goto("/notes?collection=1", { waitUntil: "domcontentloaded" });
@@ -52,6 +52,7 @@ test("项目阶段与 Waning 原因，RSS 不泄露草稿和私有文章", async
   await expect(page.locator(".j-waning li")).toHaveCount(2);
   await expect(page.locator(".j-waning")).toContainText("投入成本超过收益，停止开发");
   await page.goto("/projects/editorial-test-5", { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(/\/projects#editorial-test-5$/);
   await expect(page.locator("main")).toContainText("投入成本超过收益，停止开发");
   const response = await request.get("/rss.xml");
   expect(response.status()).toBe(200);

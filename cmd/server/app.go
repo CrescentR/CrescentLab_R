@@ -112,6 +112,7 @@ func (a *App) Run() error {
 	adminGroup := engine.Group("/api/admin")
 	adminGroup.Use(middleware.RequireAuth(authService), middleware.RequireAdmin())
 	contentHandler.RegisterCollectionRoutes(engine.Group("/api"), adminGroup)
+	contentHandler.RegisterTagRoutes(adminGroup)
 	authHandler.RegisterAdminRoutes(adminGroup)
 	settingsRepo := settingsmodule.NewRepository(db.SQL(), db.Driver())
 	settingsHandler := settingsmodule.NewHandler(settingsRepo)

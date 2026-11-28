@@ -15,6 +15,7 @@ CrescentLab_R 是一个自托管博客 / CMS。当前阶段已完成构建基线
 - 后台登录页 `admin` 项目中的 `/login`，AdminShell 权限检查真实 token，退出按钮
 - API 客户端边界：公开前台只封装公开请求，管理后台在 `admin/src/lib/api/client.ts` 中处理 token 与刷新拦截器
 - SQLite 与 PostgreSQL 双数据库支持，手动导入 schema
+- 项目公开页是上传的独立 HTML（`/p/<slug>/`）；`/projects` 只做月相索引，旧的 `/projects/<slug>` 会跳到页面或索引锚点。札记与项目进展同在 `notes`
 
 ## 技术栈
 

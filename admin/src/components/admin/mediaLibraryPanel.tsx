@@ -18,6 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { useToast } from "@/components/ui/toast";
 import { listStorageFiles, uploadStorageFile, type UploadedStorageFile } from "@/lib/api/storage";
+import { errorMessage } from "@/lib/utils";
+import { FilterChip } from "@/components/ui/filterChip";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -54,13 +56,6 @@ function absoluteUrl(path: string): string {
   return `${window.location.origin}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-function extractErrorMessage(err: unknown, fallback: string): string {
-  if (err && typeof err === "object" && "message" in err && typeof (err as { message: unknown }).message === "string") {
-    return (err as { message: string }).message;
-  }
-  if (err instanceof Error && err.message) return err.message;
-  return fallback;
-}
 
 function isAllowedMedia(file: File): boolean {
   return file.type.startsWith("image/") || file.type.startsWith("video/");
@@ -85,7 +80,7 @@ export function MediaLibraryPanel() {
       const result = await listStorageFiles({ limit: 100 });
       setFiles(result.files ?? []);
     } catch (cause) {
-      setError(extractErrorMessage(cause, "加载媒体库失败"));
+      setError(errorMessage(cause, "加载媒体库失败"));
       setFiles([]);
     } finally {
       setLoading(false);
@@ -281,18 +276,9 @@ export function MediaLibraryPanel() {
                   ["other", "其他"],
                 ] as const
               ).map(([value, label]) => (
-                <button
-                  className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
-                    kind === value
-                      ? "border-[var(--teal)] bg-[var(--teal-soft)] text-[var(--teal)]"
-                      : "border-[var(--border-soft)] bg-[var(--surface-field)] text-[var(--muted)]"
-                  }`}
-                  key={value}
-                  type="button"
-                  onClick={() => setKind(value)}
-                >
+                <FilterChip active={kind === value} key={value} onClick={() => setKind(value)}>
                   {label}
-                </button>
+                </FilterChip>
               ))}
             </div>
           </div>

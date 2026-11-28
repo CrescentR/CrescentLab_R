@@ -45,7 +45,7 @@ func (r *Repository) ListCollections(ctx context.Context, publicOnly ...bool) ([
 	}
 	query := `SELECT c.id, c.name, c.slug, COALESCE(c.description, ''), c.sort_order,
 		(SELECT COUNT(*) FROM articles a WHERE a.category_id = c.id AND a.deleted_at IS NULL` + articleWhere + `)
-		FROM post_categories c ORDER BY c.sort_order ASC, c.name ASC`
+		FROM post_categories c WHERE c.deleted_at IS NULL ORDER BY c.sort_order ASC, c.name ASC`
 	if r.driver == "postgres" {
 		query = convertPlaceholders(query)
 	}
@@ -95,7 +95,7 @@ func (r *Repository) CreateCollection(ctx context.Context, input collectionInput
 		}
 	}
 	if err != nil {
-		return Collection{}, fmt.Errorf("create collection: %w", err)
+		return Collection{}, normalizeCollectionWriteError("create collection", err)
 	}
 	items, err := r.ListCollections(ctx)
 	if err != nil {
@@ -109,6 +109,39 @@ func (r *Repository) CreateCollection(ctx context.Context, input collectionInput
 	return Collection{}, sql.ErrNoRows
 }
 
+func (r *Repository) SoftDeleteCollection(ctx context.Context, id int64) error {
+	countQuery := "SELECT COUNT(*) FROM articles WHERE category_id = ? AND deleted_at IS NULL"
+	if r.driver == "postgres" {
+		countQuery = convertPlaceholders(countQuery)
+	}
+	var refs int
+	if err := r.db.QueryRowContext(ctx, countQuery, id).Scan(&refs); err != nil {
+		return err
+	}
+	if refs > 0 {
+		return ErrCollectionInUse
+	}
+	query := "UPDATE post_categories SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL"
+	if r.driver == "postgres" {
+		query = convertPlaceholders(query)
+	}
+	result, err := r.db.ExecContext(ctx, query, id)
+	if err != nil {
+		return fmt.Errorf("delete collection: %w", err)
+	}
+	affected, _ := result.RowsAffected()
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+var ErrCollectionInUse = errors.New("collection is still referenced by articles")
+
+func normalizeCollectionWriteError(operation string, err error) error {
+	return normalizeArticleWriteError(operation, err)
+}
+
 func (h *Handler) listCollections(c *gin.Context) {
 	items, err := h.repo.ListCollections(c.Request.Context())
 	if err != nil {
@@ -116,6 +149,17 @@ func (h *Handler) listCollections(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func writeCollectionMutationError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrCollectionInUse):
+		platformhttp.WriteError(c, platformhttp.Conflict(err.Error()))
+	case errors.Is(err, sql.ErrNoRows):
+		platformhttp.WriteError(c, platformhttp.NotFound("collection not found"))
+	default:
+		platformhttp.WriteError(c, err)
+	}
 }
 
 func (h *Handler) createCollection(c *gin.Context) {
@@ -126,6 +170,10 @@ func (h *Handler) createCollection(c *gin.Context) {
 	}
 	item, err := h.repo.CreateCollection(c.Request.Context(), input)
 	if err != nil {
+		if errors.Is(err, ErrSlugConflict) {
+			platformhttp.WriteError(c, platformhttp.Conflict("collection slug already exists"))
+			return
+		}
 		platformhttp.WriteError(c, platformhttp.ValidationError(err.Error()))
 		return
 	}
@@ -142,12 +190,16 @@ func (h *Handler) updateCollection(c *gin.Context) {
 		platformhttp.WriteError(c, platformhttp.ValidationError(err.Error()))
 		return
 	}
-	query := "UPDATE post_categories SET name = ?, slug = ?, description = ?, sort_order = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+	query := "UPDATE post_categories SET name = ?, slug = ?, description = ?, sort_order = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL"
 	if h.repo.driver == "postgres" {
 		query = convertPlaceholders(query)
 	}
 	result, err := h.repo.db.ExecContext(c.Request.Context(), query, input.Name, input.Slug, input.Description, input.SortOrder, input.ID)
 	if err != nil {
+		if errors.Is(normalizeCollectionWriteError("update collection", err), ErrSlugConflict) {
+			platformhttp.WriteError(c, platformhttp.Conflict("collection slug already exists"))
+			return
+		}
 		platformhttp.WriteError(c, err)
 		return
 	}
@@ -177,27 +229,8 @@ func (h *Handler) deleteCollection(c *gin.Context) {
 		platformhttp.WriteError(c, platformhttp.ValidationError("invalid collection id"))
 		return
 	}
-	tx, err := h.repo.db.BeginTx(c.Request.Context(), nil)
-	if err != nil {
-		platformhttp.WriteError(c, err)
-		return
-	}
-	clearArticles := "UPDATE articles SET category_id = NULL WHERE category_id = ?"
-	deleteCollection := "DELETE FROM post_categories WHERE id = ?"
-	if h.repo.driver == "postgres" {
-		clearArticles = convertPlaceholders(clearArticles)
-		deleteCollection = convertPlaceholders(deleteCollection)
-	}
-	if _, err = tx.ExecContext(c.Request.Context(), clearArticles, input.ID); err == nil {
-		_, err = tx.ExecContext(c.Request.Context(), deleteCollection, input.ID)
-	}
-	if err != nil {
-		_ = tx.Rollback()
-		platformhttp.WriteError(c, err)
-		return
-	}
-	if err = tx.Commit(); err != nil {
-		platformhttp.WriteError(c, err)
+	if err := h.repo.SoftDeleteCollection(c.Request.Context(), input.ID); err != nil {
+		writeCollectionMutationError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})

@@ -6,7 +6,11 @@
 
 | 主题 | 记录 |
 |---|---|
+| 全站页面优化、补全与设计总方案（基于当前工作区盘点；覆盖公开站、后台、接口数据、实施顺序与验收，未实施项按优先级规划） | [2026-11-15-pages-master-plan](2026-11-15-pages-master-plan.md) |
+| 项目独立页面与后台改造方案（已定稿；项目公开页改为独立 HTML 页面，取代后台改造计划中的项目详情设计） | [2026-11-12-project-and-admin-redesign](2026-11-12-project-and-admin-redesign.md) |
+| AI 项目上下文速览 | [2026-11-12-ai-project-context](2026-11-12-ai-project-context.md) |
 | GitHub Actions 自动发布 | [2026-11-08-github-actions-deployment](2026-11-08-github-actions-deployment.md) |
+| 后台改造计划（合集与标签、纸张风样式、项目与札记重构） | [2026-11-08-admin-overhaul-plan](2026-11-08-admin-overhaul-plan.md) |
 | 公开站视觉（纸张刊物） | [2026-10-21-paper-journal-redesign](2026-10-21-paper-journal-redesign.md)、[2026-10-21-public-site-reference](2026-10-21-public-site-reference.md)、[2026-10-20-homepage-reference](2026-10-20-homepage-reference.md) |
 | 项目为长期线索、进展归入项目 | [2026-10-29-projects-as-threads](2026-10-29-projects-as-threads.md) |
 | 项目详情、MDX 与内容集合 | [2026-09-03-projects-collections-mdx](2026-09-03-projects-collections-mdx.md) |

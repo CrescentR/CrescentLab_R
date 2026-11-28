@@ -1,30 +1,27 @@
 import { listPublicArticles, listPublicCollections, type ArticleListItem } from "@/lib/api/articles";
-import { listPublicObservatoryNotes, type ObservatoryNoteItem } from "@/lib/api/observatory";
-import { listPublicBuilds, type BuildItem } from "@/lib/api/builds";
+import { listPublicNotes, type PublicNote } from "@/lib/api/notes";
 import { listPublicProjects, type ProjectPhase } from "@/lib/api/projects";
 
 export type JournalEntry = { key: string; date: string } & (
   | { kind: "article"; item: ArticleListItem }
-  | { kind: "note"; item: ObservatoryNoteItem }
-  | { kind: "build"; item: BuildItem }
+  | { kind: "note"; item: PublicNote }
+  | { kind: "progress"; item: PublicNote }
 );
 export type JournalData = Awaited<ReturnType<typeof loadJournal>>;
 
 export async function loadJournal() {
-  const [articles, notes, builds, projects, collections] = await Promise.all([
+  const [articles, notes, projects, collections] = await Promise.all([
     readPages((page) => listPublicArticles({ page, page_size: 50 })),
-    readPages((page) => listPublicObservatoryNotes({ page, page_size: 50 })),
-    readPages((page) => listPublicBuilds({ page, page_size: 50 })),
-    readPages((page) => listPublicProjects({ page, page_size: 50 })),
+    listPublicNotes(),
+    listPublicProjects(),
     listPublicCollections(),
   ]);
   const entries: JournalEntry[] = [
     ...articles.map((item): JournalEntry => ({ key: `article-${item.id}`, kind: "article", date: item.published_at || item.created_at, item })),
-    ...notes.map((item): JournalEntry => ({ key: `note-${item.id}`, kind: "note", date: item.created_at, item })),
-    ...builds.map((item): JournalEntry => ({ key: `build-${item.id}`, kind: "build", date: item.progressed_at || item.created_at, item })),
+    ...notes.items.map((item): JournalEntry => ({ key: `${item.kind}-${item.id}`, kind: item.kind, date: item.happened_at, item })),
   ];
   entries.sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.key.localeCompare(b.key));
-  return { articles: entries.filter((entry) => entry.kind === "article").map((entry) => entry.item), entries, projects, collections: collections.items };
+  return { articles: entries.filter((entry) => entry.kind === "article").map((entry) => entry.item), entries, projects: projects.items, collections: collections.items };
 }
 
 async function readPages<T>(read: (page: number) => Promise<{ items: T[]; total_pages: number }>): Promise<T[]> {
@@ -51,12 +48,11 @@ export function journalDate(value: string, mode: "short" | "full" | "month" = "s
 
 export function entryText(entry: JournalEntry) {
   if (entry.kind === "article") return `${entry.item.title} ${entry.item.excerpt}`;
-  if (entry.kind === "note") return [entry.item.title, entry.item.question, entry.item.observation, entry.item.conclusion, entry.item.next_step].filter(Boolean).join("\n");
-  return [entry.item.name, entry.item.one_liner, entry.item.latest_progress, entry.item.next_step].filter(Boolean).join("\n");
+  return [entry.item.title, entry.item.body_md, entry.item.next_step, ...(entry.item.tags ?? [])].filter(Boolean).join("\n");
 }
 
 export function entryLabel(entry: JournalEntry) {
   if (entry.kind === "article") return "长文";
-  if (entry.kind === "note") return entry.item.status === "abandoned" ? "放弃" : entry.item.tags[0] || "札记";
-  return "进展";
+  if (entry.kind === "progress") return "进展";
+  return "札记";
 }

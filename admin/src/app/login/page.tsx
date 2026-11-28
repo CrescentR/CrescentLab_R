@@ -7,6 +7,7 @@ import { ArrowLeft, Loader2, Lock } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { login } from "@/lib/api/client";
 import { buttonPress, fadeUp, scaleIn, transitionFast } from "@/components/home/motionConfig";
+import "./login.css";
 
 const publicSiteUrl = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -40,8 +41,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="lab-home login-page">
-      <div className="login-bg-grid" aria-hidden="true" />
+    <main className="login-page">
       <motion.div
         animate="visible"
         className="login-card-wrap"
@@ -49,14 +49,14 @@ export default function LoginPage() {
         variants={scaleIn}
       >
         <motion.div className="login-card-head" variants={fadeUp}>
-          <span aria-hidden="true" className="lab-crescent-mark login-crescent-mark" />
-          <h1 className="login-title">CRESCENT INDEX</h1>
+          <span aria-hidden="true" className="login-crescent-mark" />
+          <h1 className="login-title">CrescentLab</h1>
           <p className="login-subtitle">输入管理员凭据进入后台控制台</p>
         </motion.div>
 
         <form onSubmit={handleSubmit} className="login-form">
           <motion.label className="login-field" variants={fadeUp}>
-            <span className="lab-mono login-field-label">用户名</span>
+            <span className="login-field-label">用户名</span>
             <input
               autoComplete="username"
               autoFocus
@@ -69,7 +69,7 @@ export default function LoginPage() {
           </motion.label>
 
           <motion.label className="login-field" variants={fadeUp}>
-            <span className="lab-mono login-field-label">密码</span>
+            <span className="login-field-label">密码</span>
             <input
               autoComplete="current-password"
               className="login-input"

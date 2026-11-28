@@ -1,25 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { listAdminProjects, type ProjectListItem } from "@/lib/api/projects";
+import { useQuery } from "@tanstack/react-query";
+import { SelectField } from "@/components/ui/field";
+import { listAdminProjects } from "@/lib/api/projects";
+import { errorMessage } from "@/lib/utils";
 
 export function ProjectAssociationField({ value, onChange }: { value: number | null; onChange: (id: number | null) => void }) {
-  const [projects, setProjects] = useState<ProjectListItem[]>([]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      const first = await listAdminProjects({ page: 1, page_size: 50 });
-      const items = [...first.items];
-      for (let page = 2; page <= first.total_pages; page += 1) {
-        const result = await listAdminProjects({ page, page_size: 50 });
-        items.push(...result.items);
-      }
-      return items;
-    })().then((items) => {
-      if (active) setProjects(items);
-    }).catch(() => { if (active) setError("关联项目加载失败，请刷新后重试。"); });
-    return () => { active = false; };
-  }, []);
-  return <label className="flex flex-col gap-2 text-sm"><span>关联项目</span><select className="field-surface rounded-[var(--radius)] p-3" value={value ?? ""} disabled={Boolean(error)} onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}><option value="">不关联项目</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select>{error && <span role="alert">{error}</span>}</label>;
+  const projects = useQuery({ queryKey: ["admin", "projects"], queryFn: listAdminProjects });
+  return (
+    <SelectField
+      disabled={projects.isError}
+      label="关联项目"
+      meta={projects.isError && <span className="text-[var(--danger)]" role="alert">{errorMessage(projects.error, "关联项目加载失败")}</span>}
+      onChange={(id) => onChange(id ? Number(id) : null)}
+      options={[{ value: "", label: "不关联项目" }, ...(projects.data?.items ?? []).map((project) => ({ value: String(project.id), label: project.name }))]}
+      value={value === null ? "" : String(value)}
+    />
+  );
 }

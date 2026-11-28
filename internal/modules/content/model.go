@@ -56,6 +56,7 @@ type Article struct {
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 	DeletedAt          sql.NullTime
+	Tags               []string
 }
 
 type ArticleListItem struct {
@@ -122,6 +123,7 @@ type ArticleDetail struct {
 	Title              string     `json:"title"`
 	Slug               string     `json:"slug"`
 	CategoryID         *int64     `json:"category_id"`
+	Tags               []string   `json:"tags,omitempty"`
 	Excerpt            string     `json:"excerpt"`
 	ContentMD          string     `json:"content_md"`
 	ContentHTML        string     `json:"content_html"`
@@ -149,6 +151,7 @@ func (a Article) Detail() ArticleDetail {
 		Title:              a.Title,
 		Slug:               a.Slug,
 		CategoryID:         nullableInt64(a.CategoryID),
+		Tags:               append([]string(nil), a.Tags...),
 		Excerpt:            a.Excerpt.String,
 		ContentMD:          a.ContentMD,
 		ContentHTML:        a.ContentHTML,
@@ -179,6 +182,7 @@ type CreateInput struct {
 	Title              string     `json:"title"`
 	Slug               string     `json:"slug"`
 	CategoryID         *int64     `json:"category_id"`
+	Tags               []string   `json:"tags,omitempty"`
 	Excerpt            string     `json:"excerpt"`
 	ContentMD          string     `json:"content_md"`
 	CoverURL           string     `json:"cover_url"`

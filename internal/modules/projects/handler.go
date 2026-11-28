@@ -6,40 +6,44 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 
-	platformhttp "CrescentLab_R/internal/platform/http"
-	"CrescentLab_R/internal/shared/editorhtml"
-	sharedmarkdown "CrescentLab_R/internal/shared/markdown"
 	"github.com/gin-gonic/gin"
+
+	notesmodule "CrescentLab_R/internal/modules/notes"
+	platformhttp "CrescentLab_R/internal/platform/http"
 )
 
 type Handler struct {
-	repo     *Repository
-	renderer *sharedmarkdown.Renderer
+	repo  *Repository
+	notes *notesmodule.Repository
 }
 
-func NewHandler(repo *Repository) *Handler {
-	return &Handler{repo: repo, renderer: sharedmarkdown.NewRenderer()}
+func NewHandler(repo *Repository, notes *notesmodule.Repository) *Handler {
+	return &Handler{repo: repo, notes: notes}
 }
 
 func (h *Handler) RegisterAdminRoutes(group *gin.RouterGroup) {
 	group.GET("/projects", h.adminList)
-	group.GET("/projects/detail", h.adminDetail)
-	group.GET("/projects/related", h.adminRelated)
 	group.POST("/projects", h.create)
-	group.POST("/projects/preview", h.preview)
-	group.POST("/projects/update", h.update)
-	group.POST("/projects/publish", h.publish)
-	group.POST("/projects/delete", h.delete)
-	group.GET("/projects/artifacts", h.listArtifacts)
-	group.POST("/projects/artifacts/upload", h.uploadArtifact)
-	group.POST("/projects/artifacts/publish", h.publishArtifact)
+	group.GET("/projects/:id", h.adminDetail)
+	group.POST("/projects/:id", h.update)
+	group.POST("/projects/:id/publish", h.publish)
+	group.POST("/projects/:id/unpublish", h.unpublish)
+	group.POST("/projects/:id/delete", h.delete)
+	group.GET("/projects/:id/process", h.process)
+	group.GET("/projects/:id/artifacts", h.listArtifacts)
+	group.POST("/projects/:id/artifacts", h.uploadArtifact)
+	group.POST("/projects/:id/artifacts/unpublish", h.unpublishArtifact)
+	group.POST("/projects/:id/artifacts/:artifactId/publish", h.publishArtifact)
+	group.POST("/projects/:id/artifacts/:artifactId/delete", h.deleteArtifact)
 }
 
 func (h *Handler) RegisterArtifactRoutes(group *gin.RouterGroup) {
 	group.GET("/project-artifacts/:publicID/*path", h.serveArtifact)
-	group.GET("/p/:slug/*path", h.servePublishedArtifact)
+	group.GET("/p/:slug", h.serveProjectPage)
+	group.GET("/p/:slug/*path", h.serveProjectPage)
 }
 
 func (h *Handler) RegisterPublicRoutes(group *gin.RouterGroup) {
@@ -48,43 +52,24 @@ func (h *Handler) RegisterPublicRoutes(group *gin.RouterGroup) {
 }
 
 func (h *Handler) publicList(c *gin.Context) {
-	filter := parseProjectListFilter(c)
-	filter.Public = true
-	filter.Status = ""
-	result, err := h.repo.List(c.Request.Context(), filter)
-	if err != nil {
-		platformhttp.WriteError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
-func (h *Handler) publicDetail(c *gin.Context) {
-	project, err := h.repo.GetBySlug(c.Request.Context(), c.Param("slug"))
-	if err != nil || project.Status != ProjectStatusPublished {
-		platformhttp.WriteError(c, platformhttp.NotFound("project not found"))
-		return
-	}
-	c.JSON(http.StatusOK, project.Detail())
+	h.writeList(c, true)
 }
 
 func (h *Handler) adminList(c *gin.Context) {
-	filter := parseProjectListFilter(c)
-	result, err := h.repo.List(c.Request.Context(), filter)
+	h.writeList(c, false)
+}
+
+func (h *Handler) writeList(c *gin.Context, public bool) {
+	items, err := h.repo.List(c.Request.Context(), public)
 	if err != nil {
 		platformhttp.WriteError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, result)
+	c.JSON(http.StatusOK, gin.H{"items": items, "total": len(items)})
 }
 
-func (h *Handler) adminDetail(c *gin.Context) {
-	id, err := strconv.ParseInt(c.Query("id"), 10, 64)
-	if err != nil || id < 1 {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid project id"))
-		return
-	}
-	project, err := h.repo.GetByID(c.Request.Context(), id)
+func (h *Handler) publicDetail(c *gin.Context) {
+	project, err := h.repo.GetPublishedBySlug(c.Request.Context(), c.Param("slug"))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			platformhttp.WriteError(c, platformhttp.NotFound("project not found"))
@@ -93,21 +78,15 @@ func (h *Handler) adminDetail(c *gin.Context) {
 		platformhttp.WriteError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, project.Detail())
+	c.JSON(http.StatusOK, project)
 }
 
-func (h *Handler) adminRelated(c *gin.Context) {
-	id, err := strconv.ParseInt(c.Query("id"), 10, 64)
-	if err != nil || id < 1 {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid project id"))
-		return
-	}
-	related, err := h.repo.Related(c.Request.Context(), id)
+func (h *Handler) adminDetail(c *gin.Context) {
+	project, err := h.load(c)
 	if err != nil {
-		platformhttp.WriteError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, related)
+	c.JSON(http.StatusOK, project)
 }
 
 func (h *Handler) create(c *gin.Context) {
@@ -116,126 +95,120 @@ func (h *Handler) create(c *gin.Context) {
 		platformhttp.WriteError(c, platformhttp.ValidationError("invalid request body"))
 		return
 	}
-	rendered, err := h.renderContent(input)
-	if err != nil {
-		platformhttp.WriteError(c, err)
+	if err := input.Validate(); err != nil {
+		platformhttp.WriteError(c, platformhttp.ValidationError(err.Error()))
 		return
 	}
-	project, err := h.repo.Create(c.Request.Context(), input, rendered)
+	project, err := h.repo.Create(c.Request.Context(), input)
 	if err != nil {
-		writeProjectMutationError(c, err)
+		writeProjectError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, project.Detail())
+	c.JSON(http.StatusCreated, project)
 }
 
 func (h *Handler) update(c *gin.Context) {
-	var input struct {
-		ID int64 `json:"id"`
-		CreateInput
+	id, ok := pathID(c)
+	if !ok {
+		return
 	}
+	var input UpdateInput
 	if err := json.NewDecoder(c.Request.Body).Decode(&input); err != nil {
 		platformhttp.WriteError(c, platformhttp.ValidationError("invalid request body"))
 		return
 	}
-	if input.ID < 1 {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid project id"))
-		return
-	}
-	rendered, err := h.renderContent(input.CreateInput)
+	current, err := h.repo.GetByID(c.Request.Context(), id)
 	if err != nil {
-		platformhttp.WriteError(c, err)
+		writeProjectError(c, err)
 		return
 	}
-	project, err := h.repo.Update(c.Request.Context(), input.ID, input.CreateInput, rendered)
+	if err := input.Validate(current.Status == statusPublished); err != nil {
+		platformhttp.WriteError(c, platformhttp.ValidationError(err.Error()))
+		return
+	}
+	project, err := h.repo.Update(c.Request.Context(), id, input)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			platformhttp.WriteError(c, platformhttp.NotFound("project not found"))
-			return
-		}
-		writeProjectMutationError(c, err)
+		writeProjectError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, project.Detail())
+	c.JSON(http.StatusOK, project)
+}
+
+func (h *Handler) publish(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	current, err := h.repo.GetByID(c.Request.Context(), id)
+	if err != nil {
+		writeProjectError(c, err)
+		return
+	}
+	if err := current.readyToPublish(); err != nil {
+		platformhttp.WriteError(c, platformhttp.ValidationError(err.Error()))
+		return
+	}
+	project, err := h.repo.Publish(c.Request.Context(), id)
+	if err != nil {
+		writeProjectError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, project)
+}
+
+func (h *Handler) unpublish(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	project, err := h.repo.Unpublish(c.Request.Context(), id)
+	if err != nil {
+		writeProjectError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, project)
 }
 
 func (h *Handler) delete(c *gin.Context) {
-	var input struct {
-		ID int64 `json:"id"`
-	}
-	if err := json.NewDecoder(c.Request.Body).Decode(&input); err != nil {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid request body"))
+	id, ok := pathID(c)
+	if !ok {
 		return
 	}
-	if input.ID < 1 {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid project id"))
-		return
-	}
-	if err := h.repo.SoftDelete(c.Request.Context(), input.ID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			platformhttp.WriteError(c, platformhttp.NotFound("project not found"))
-			return
-		}
-		platformhttp.WriteError(c, err)
+	if err := h.repo.SoftDelete(c.Request.Context(), id); err != nil {
+		writeProjectError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
-func (h *Handler) preview(c *gin.Context) {
-	var input struct {
-		ContentMD string `json:"content_md"`
-	}
-	if err := json.NewDecoder(c.Request.Body).Decode(&input); err != nil {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid request body"))
+func (h *Handler) process(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
 		return
 	}
-	rendered, err := h.renderer.Render(input.ContentMD)
+	if _, err := h.repo.GetByID(c.Request.Context(), id); err != nil {
+		writeProjectError(c, err)
+		return
+	}
+	items, err := h.notes.List(c.Request.Context(), notesmodule.ListFilter{ProjectID: &id})
 	if err != nil {
 		platformhttp.WriteError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"content_html": rendered.HTML})
-}
-
-func (h *Handler) publish(c *gin.Context) {
-	var input struct {
-		ID int64 `json:"id"`
-		CreateInput
-	}
-	if err := json.NewDecoder(c.Request.Body).Decode(&input); err != nil {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid request body"))
-		return
-	}
-	if input.ID < 1 {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid project id"))
-		return
-	}
-	input.Status = string(ProjectStatusPublished)
-	rendered, err := h.renderContent(input.CreateInput)
+	articles, err := h.repo.LinkedArticles(c.Request.Context(), id)
 	if err != nil {
 		platformhttp.WriteError(c, err)
 		return
 	}
-	project, err := h.repo.Update(c.Request.Context(), input.ID, input.CreateInput, rendered)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			platformhttp.WriteError(c, platformhttp.NotFound("project not found"))
-			return
-		}
-		writeProjectMutationError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, project.Detail())
+	c.JSON(http.StatusOK, gin.H{"notes": items, "articles": articles})
 }
 
 func (h *Handler) listArtifacts(c *gin.Context) {
-	projectID, err := strconv.ParseInt(c.Query("project_id"), 10, 64)
-	if err != nil || projectID < 1 {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid project id"))
+	id, ok := pathID(c)
+	if !ok {
 		return
 	}
-	items, err := h.repo.ListArtifacts(c.Request.Context(), projectID)
+	items, err := h.repo.ListArtifacts(c.Request.Context(), id)
 	if err != nil {
 		platformhttp.WriteError(c, err)
 		return
@@ -244,13 +217,18 @@ func (h *Handler) listArtifacts(c *gin.Context) {
 }
 
 func (h *Handler) uploadArtifact(c *gin.Context) {
-	projectID, err := strconv.ParseInt(c.PostForm("project_id"), 10, 64)
-	if err != nil || projectID < 1 {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid project id"))
+	id, ok := pathID(c)
+	if !ok {
 		return
 	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxArtifactUploadSize+(1<<20))
 	fileHeader, err := c.FormFile("file")
 	if err != nil {
+		var maxBytes *http.MaxBytesError
+		if errors.As(err, &maxBytes) {
+			platformhttp.WriteErrorCode(c, platformhttp.CodePayloadTooLarge, http.StatusRequestEntityTooLarge, "artifact exceeds the upload limit")
+			return
+		}
 		platformhttp.WriteError(c, platformhttp.ValidationError("artifact file is required"))
 		return
 	}
@@ -260,49 +238,75 @@ func (h *Handler) uploadArtifact(c *gin.Context) {
 		return
 	}
 	defer file.Close()
-	artifact, err := h.repo.CreateArtifact(c.Request.Context(), projectID, c.PostForm("label"), fileHeader.Filename, file, "data/project-artifacts")
+	artifact, err := h.repo.CreateArtifact(c.Request.Context(), id, c.PostForm("label"), fileHeader.Filename, file)
 	if err != nil {
-		platformhttp.WriteError(c, platformhttp.ValidationError(err.Error()))
+		writeArtifactError(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, artifact)
 }
 
 func (h *Handler) publishArtifact(c *gin.Context) {
-	var input struct {
-		ProjectID  int64 `json:"project_id"`
-		ArtifactID int64 `json:"artifact_id"`
-	}
-	if err := json.NewDecoder(c.Request.Body).Decode(&input); err != nil || input.ProjectID < 1 || input.ArtifactID < 1 {
-		platformhttp.WriteError(c, platformhttp.ValidationError("invalid artifact publish request"))
+	projectID, ok := pathID(c)
+	if !ok {
 		return
 	}
-	artifact, err := h.repo.PublishArtifact(c.Request.Context(), input.ProjectID, input.ArtifactID)
+	artifactID, err := strconv.ParseInt(c.Param("artifactId"), 10, 64)
+	if err != nil || artifactID < 1 {
+		platformhttp.WriteError(c, platformhttp.ValidationError("invalid artifact id"))
+		return
+	}
+	artifact, err := h.repo.PublishArtifact(c.Request.Context(), projectID, artifactID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			platformhttp.WriteError(c, platformhttp.NotFound("artifact not found"))
-			return
-		}
-		platformhttp.WriteError(c, err)
+		writeArtifactError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, artifact)
 }
 
+func (h *Handler) unpublishArtifact(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	if err := h.repo.UnpublishArtifact(c.Request.Context(), id); err != nil {
+		writeArtifactError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+func (h *Handler) deleteArtifact(c *gin.Context) {
+	projectID, ok := pathID(c)
+	if !ok {
+		return
+	}
+	artifactID, err := strconv.ParseInt(c.Param("artifactId"), 10, 64)
+	if err != nil || artifactID < 1 {
+		platformhttp.WriteError(c, platformhttp.ValidationError("invalid artifact id"))
+		return
+	}
+	if err := h.repo.DeleteArtifact(c.Request.Context(), projectID, artifactID); err != nil {
+		writeArtifactError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
 func (h *Handler) serveArtifact(c *gin.Context) {
 	path, err := h.repo.ArtifactFile(c.Request.Context(), c.Param("publicID"), c.Param("path"))
 	if err != nil {
-		platformhttp.WriteError(c, platformhttp.NotFound("artifact file not found"))
+		writePageError(c, err)
 		return
 	}
 	c.Header("X-Robots-Tag", "noindex, nofollow")
 	h.writeArtifactFile(c, path)
 }
 
-func (h *Handler) servePublishedArtifact(c *gin.Context) {
+func (h *Handler) serveProjectPage(c *gin.Context) {
 	path, err := h.repo.PublishedArtifactFile(c.Request.Context(), c.Param("slug"), c.Param("path"))
 	if err != nil {
-		platformhttp.WriteError(c, platformhttp.NotFound("published project artifact not found"))
+		writePageError(c, err)
 		return
 	}
 	h.writeArtifactFile(c, path)
@@ -313,35 +317,48 @@ func (h *Handler) writeArtifactFile(c *gin.Context, path string) {
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
 	c.Header("Cross-Origin-Resource-Policy", "same-site")
-	c.Header("Content-Type", artifactContentType(path))
-	info, statErr := os.Stat(path)
-	if statErr == nil {
-		c.Header("Content-Length", strconv.FormatInt(info.Size(), 10))
-	}
-	c.File(path)
-}
-
-func (h *Handler) renderContent(input CreateInput) (string, error) {
-	if err := input.Validate(); err != nil {
-		return "", platformhttp.ValidationError(err.Error())
-	}
-	if input.SourceFormat == "mdx" {
-		return "", nil
-	}
-	if input.SourceFormat == "tiptap" || input.SourceFormat == "html" {
-		return editorhtml.Sanitize(input.ContentHTML), nil
-	}
-	if input.ContentMD == "" {
-		return "", nil
-	}
-	rendered, err := h.renderer.Render(input.ContentMD)
+	file, err := os.Open(path)
 	if err != nil {
-		return "", err
+		writePageError(c, err)
+		return
 	}
-	return rendered.HTML, nil
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		writePageError(c, err)
+		return
+	}
+	c.Header("Content-Type", artifactContentType(path))
+	http.ServeContent(c.Writer, c.Request, filepath.Base(path), info.ModTime(), file)
 }
 
-func writeProjectMutationError(c *gin.Context, err error) {
+func (h *Handler) load(c *gin.Context) (Project, error) {
+	id, ok := pathID(c)
+	if !ok {
+		return Project{}, errors.New("invalid id")
+	}
+	project, err := h.repo.GetByID(c.Request.Context(), id)
+	if err != nil {
+		writeProjectError(c, err)
+		return Project{}, err
+	}
+	return project, nil
+}
+
+func pathID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		platformhttp.WriteError(c, platformhttp.ValidationError("invalid project id"))
+		return 0, false
+	}
+	return id, true
+}
+
+func writeProjectError(c *gin.Context, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		platformhttp.WriteError(c, platformhttp.NotFound("project not found"))
+		return
+	}
 	if errors.Is(err, ErrProjectSlugConflict) {
 		platformhttp.WriteError(c, platformhttp.Conflict("slug already exists"))
 		return
@@ -349,13 +366,27 @@ func writeProjectMutationError(c *gin.Context, err error) {
 	platformhttp.WriteError(c, err)
 }
 
-func parseProjectListFilter(c *gin.Context) ListFilter {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "10"))
-	return ListFilter{
-		Status:   ProjectStatus(c.Query("status")),
-		Search:   c.Query("search"),
-		Page:     page,
-		PageSize: pageSize,
+func writePageError(c *gin.Context, err error) {
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, os.ErrNotExist) || err.Error() == "invalid artifact path" {
+		platformhttp.WriteError(c, platformhttp.NotFound("page not found"))
+		return
 	}
+	platformhttp.WriteError(c, err)
+}
+
+func writeArtifactError(c *gin.Context, err error) {
+	var invalid inputError
+	if errors.As(err, &invalid) {
+		platformhttp.WriteError(c, platformhttp.ValidationError(err.Error()))
+		return
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		platformhttp.WriteError(c, platformhttp.NotFound("artifact not found"))
+		return
+	}
+	if errors.Is(err, ErrPublishedArtifact) {
+		platformhttp.WriteError(c, platformhttp.Conflict("published page version cannot be deleted"))
+		return
+	}
+	platformhttp.WriteError(c, err)
 }

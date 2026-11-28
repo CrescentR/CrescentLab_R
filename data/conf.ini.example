@@ -15,3 +15,6 @@ dsn = "postgres://postgres:aaaaaaa@localhost:5432/crescent_lab?sslmode=disable"
 jwt_secret = ""
 access_ttl = "2h"
 refresh_ttl = "168h"
+
+[project]
+pages_root = "data/project-artifacts"

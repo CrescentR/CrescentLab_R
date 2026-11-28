@@ -16,6 +16,7 @@ type Config struct {
 	Frontend FrontendConfig `mapstructure:"frontend"`
 	Database DatabaseConfig `mapstructure:"database"`
 	Auth     AuthConfig     `mapstructure:"auth"`
+	Project  ProjectConfig  `mapstructure:"project"`
 }
 
 type ServerConfig struct {
@@ -42,6 +43,10 @@ type AuthConfig struct {
 	JWTSecret  string `mapstructure:"jwt_secret"`
 	AccessTTL  string `mapstructure:"access_ttl"`
 	RefreshTTL string `mapstructure:"refresh_ttl"`
+}
+
+type ProjectConfig struct {
+	PagesRoot string `mapstructure:"pages_root"`
 }
 
 func Load(paths ...string) (Config, error) {
@@ -92,6 +97,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("auth.jwt_secret", "")
 	v.SetDefault("auth.access_ttl", "2h")
 	v.SetDefault("auth.refresh_ttl", "168h")
+	v.SetDefault("project.pages_root", "data/project-artifacts")
 }
 
 func envOrDefault(key, fallback string) string {

@@ -295,6 +295,10 @@ func writeArticleMutationError(c *gin.Context, err error) {
 		platformhttp.WriteError(c, platformhttp.Conflict("slug already exists"))
 		return
 	}
+	if errors.Is(err, ErrInvalidCategory) {
+		platformhttp.WriteError(c, platformhttp.ValidationError(err.Error()))
+		return
+	}
 	platformhttp.WriteError(c, err)
 }
 

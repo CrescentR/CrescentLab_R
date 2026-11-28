@@ -34,6 +34,7 @@ export type ArticleListResponse = {
 export type ArticleDetail = ArticleListItem & {
   revisions: Revision[] | null;
   category_id: number | null;
+  tags?: string[];
   content_md: string;
   content_html: string;
   visibility: string;
@@ -49,6 +50,7 @@ export type ArticleInput = {
   title: string;
   slug: string;
   category_id?: number | null;
+  tags?: string[];
   excerpt?: string;
   content_md?: string;
   content_html?: string;

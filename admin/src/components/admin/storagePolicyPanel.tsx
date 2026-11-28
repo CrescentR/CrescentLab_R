@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Check, Cloud, KeyRound, Plus, RotateCcwKey, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { Field, SelectField } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import {
   authorizeOneDrive,
@@ -19,6 +19,7 @@ import {
   type StoragePolicyInput,
   type StorageType,
 } from "@/lib/api/storage";
+import { useConfirm } from "@/components/ui/confirm";
 
 const storageTypes: { value: StorageType; label: string }[] = [
   { value: "aws_s3", label: "AWS S3" },
@@ -53,6 +54,7 @@ function blankPolicy(): StoragePolicyInput {
 }
 
 export function StoragePolicyPanel() {
+  const confirm = useConfirm();
   const [policies, setPolicies] = useState<StoragePolicy[]>([]);
   const [form, setForm] = useState(blankPolicy);
   const [showForm, setShowForm] = useState(false);
@@ -206,24 +208,18 @@ export function StoragePolicyPanel() {
                 <Cloud className="text-[var(--cyan)]" size={20} />
                 <h2 className="font-lab-display text-lg font-semibold text-[var(--text-strong)]">{editingId ? "编辑存储策略" : "添加存储策略"}</h2>
               </div>
-              <label className="flex flex-col gap-2">
-                <span className="font-lab-mono text-xs text-[var(--muted)]">存储类型</span>
-                <select className="field-surface rounded-[var(--radius)] px-4 py-3 text-sm" value={form.type} onChange={(event) => set("type", event.target.value)}>
-                  {storageTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
-                </select>
-              </label>
+              <SelectField label="存储类型" onChange={(value) => set("type", value)} options={storageTypes} value={form.type} />
               <div className="grid gap-5 md:grid-cols-2">
                 <Field label="名称 *" value={form.name} onChange={(value) => set("name", value)} />
                 <Field label="存储根目录" value={form.root_prefix} onChange={(value) => set("root_prefix", value)} />
                 {oneDrive ? (
                   <>
-                    <label className="flex flex-col gap-2">
-                      <span className="font-lab-mono text-xs text-[var(--muted)]">授权方式</span>
-                      <select className="field-surface rounded-[var(--radius)] px-4 py-3 text-sm" value={form.auth_mode} onChange={(event) => set("auth_mode", event.target.value)}>
-                        <option value="delegated">管理员 OAuth 委托授权</option>
-                        <option value="application">应用凭据</option>
-                      </select>
-                    </label>
+                    <SelectField
+                      label="授权方式"
+                      onChange={(value) => set("auth_mode", value)}
+                      options={[{ value: "delegated", label: "管理员 OAuth 委托授权" }, { value: "application", label: "应用凭据" }]}
+                      value={form.auth_mode ?? ""}
+                    />
                     <Field label="Tenant ID *" value={form.tenant_id || ""} onChange={(value) => set("tenant_id", value)} />
                     <Field label="Client ID *" value={form.client_id || ""} onChange={(value) => set("client_id", value)} />
                     <SecretField label="Client Secret *" value={form.client_secret} onChange={(value) => set("client_secret", value)} />
@@ -259,7 +255,7 @@ export function StoragePolicyPanel() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <strong className="text-[var(--text-strong)]">{policy.name}</strong>
-                    {policy.is_default && <span className="rounded-full bg-[var(--cyan-soft)] px-2 py-1 text-[10px] text-[var(--cyan)]">默认</span>}
+                    {policy.is_default && <span className="rounded-full bg-[var(--cyan-soft)] px-2 py-1 text-xs text-[var(--cyan)]">默认</span>}
                   </div>
                   <p className="mt-2 text-xs text-[var(--muted)]">{storageTypes.find((type) => type.value === policy.type)?.label}</p>
                   <p className="mt-1 truncate font-lab-mono text-xs text-[var(--muted-low)]">{policy.type === "onedrive" ? policy.drive_id : policy.endpoint}</p>
@@ -275,8 +271,8 @@ export function StoragePolicyPanel() {
                   <Button disabled={busy} onClick={() => run(() => setStoragePolicyStatus(policy.id, policy.status === "active" ? "disabled" : "active"))}>
                     {policy.status === "active" ? "停用" : "启用"}
                   </Button>
-                  <Button disabled={busy} onClick={() => {
-                    if (window.confirm(`确定删除存储策略“${policy.name}”吗？已上传文件不会被删除。`)) {
+                  <Button disabled={busy} onClick={async () => {
+                    if (await confirm({ title: `删除存储策略「${policy.name}」？`, description: "已上传的文件不会被删除。", confirmLabel: "删除", danger: true })) {
                       void run(() => setStoragePolicyStatus(policy.id, "deleted"));
                     }
                   }}>删除</Button>

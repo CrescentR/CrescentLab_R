@@ -136,8 +136,11 @@ CREATE TABLE IF NOT EXISTS post_categories (
   article_count INTEGER NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted_at DATETIME,
   CHECK (article_count >= 0)
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_post_categories_slug_active ON post_categories (slug) WHERE deleted_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS articles (
   project_id BIGINT,
@@ -178,41 +181,27 @@ CREATE TABLE IF NOT EXISTS articles (
 );
 
 -- =========================================================
--- 4. Projects (独立 SaaS / 产品介绍站)
+-- 4. Projects：一条线索，公开页是独立 HTML 页面
 -- =========================================================
 
 CREATE TABLE IF NOT EXISTS projects (
-  phase TEXT NOT NULL DEFAULT '' CHECK (phase IN ('', 'research', 'building', 'live', 'waning')),
-  goal TEXT NOT NULL DEFAULT '',
-  boundary TEXT NOT NULL DEFAULT '',
-  current_work TEXT NOT NULL DEFAULT '',
-  progress_percent INTEGER CHECK (progress_percent BETWEEN 0 AND 100),
-  closure_kind TEXT NOT NULL DEFAULT '' CHECK (closure_kind IN ('', 'archived', 'abandoned')),
-  closure_reason TEXT NOT NULL DEFAULT '',
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  public_id TEXT UNIQUE,
-  owner_id INTEGER,
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
   tagline TEXT,
-  description TEXT NOT NULL DEFAULT '',
-  content_md TEXT NOT NULL DEFAULT '',
-  content_html TEXT NOT NULL DEFAULT '',
-  source_format TEXT NOT NULL DEFAULT 'markdown',
-  cover_url TEXT,
+  phase TEXT NOT NULL DEFAULT '' CHECK (phase IN ('', 'research', 'building', 'live', 'waning')),
+  goal TEXT NOT NULL DEFAULT '',
+  boundary TEXT NOT NULL DEFAULT '',
+  closure_kind TEXT NOT NULL DEFAULT '' CHECK (closure_kind IN ('', 'archived', 'abandoned')),
+  closure_reason TEXT NOT NULL DEFAULT '',
   repo_url TEXT,
   demo_url TEXT,
   status TEXT NOT NULL DEFAULT 'draft',
-  tech_stack TEXT NOT NULL DEFAULT '[]',
-  sort_order INTEGER NOT NULL DEFAULT 0,
-  view_count INTEGER NOT NULL DEFAULT 0,
   published_at DATETIME,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   deleted_at DATETIME,
-  CHECK (status IN ('draft', 'published', 'archived')),
-  CHECK (source_format IN ('markdown', 'mdx', 'tiptap', 'html')),
-  CHECK (view_count >= 0)
+  CHECK (status IN ('draft', 'published'))
 );
 
 CREATE TABLE IF NOT EXISTS project_artifacts (
@@ -222,8 +211,6 @@ CREATE TABLE IF NOT EXISTS project_artifacts (
   version INTEGER NOT NULL,
   label TEXT NOT NULL DEFAULT '',
   source_type TEXT NOT NULL,
-  entry_path TEXT NOT NULL DEFAULT 'index.html',
-  storage_path TEXT NOT NULL,
   size_bytes INTEGER NOT NULL DEFAULT 0,
   sha256 TEXT NOT NULL,
   is_published BOOLEAN NOT NULL DEFAULT false,
@@ -234,56 +221,45 @@ CREATE TABLE IF NOT EXISTS project_artifacts (
 );
 
 -- =========================================================
--- 5. Observatory notes (实验观测台碎片笔记)
+-- 5. Notes：札记与项目进展
 -- =========================================================
 
-CREATE TABLE IF NOT EXISTS observatory_notes (
-  project_id BIGINT,
+CREATE TABLE IF NOT EXISTS tags (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  slug TEXT NOT NULL UNIQUE,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS notes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   public_id TEXT UNIQUE,
+  project_id INTEGER,
+  kind TEXT NOT NULL,
   title TEXT NOT NULL,
-  content_md TEXT NOT NULL DEFAULT '',
-  content_html TEXT NOT NULL DEFAULT '',
-  question TEXT NOT NULL DEFAULT '',
-  observation TEXT NOT NULL DEFAULT '',
-  conclusion TEXT NOT NULL DEFAULT '',
+  body_md TEXT NOT NULL DEFAULT '',
+  body_html TEXT NOT NULL DEFAULT '',
   next_step TEXT NOT NULL DEFAULT '',
-  tags TEXT NOT NULL DEFAULT '[]',
-  note_type TEXT NOT NULL DEFAULT 'fragment',
-  status TEXT NOT NULL DEFAULT 'active',
-  visibility TEXT NOT NULL DEFAULT 'private',
-  is_featured INTEGER NOT NULL DEFAULT 0,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  deleted_at DATETIME,
-  CHECK (note_type IN ('fragment', 'failure', 'idea', 'tool_idea', 'tech_debt')),
-  CHECK (status IN ('active', 'resolved', 'abandoned')),
-  CHECK (visibility IN ('public', 'private'))
-);
-
-CREATE TABLE IF NOT EXISTS builds (
-  project_id BIGINT,
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  public_id TEXT UNIQUE,
-  name TEXT NOT NULL,
-  slug TEXT NOT NULL,
-  one_liner TEXT NOT NULL DEFAULT '',
-  stage TEXT NOT NULL DEFAULT 'prototype',
-  round_goal TEXT NOT NULL DEFAULT '',
-  latest_progress TEXT NOT NULL DEFAULT '',
-  next_step TEXT NOT NULL DEFAULT '',
-  detail_url TEXT,
-  demo_url TEXT,
-  repo_url TEXT,
   status TEXT NOT NULL DEFAULT 'draft',
-  sort_order INTEGER NOT NULL DEFAULT 0,
-  progressed_at DATETIME,
-  published_at DATETIME,
+  happened_at DATETIME NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   deleted_at DATETIME,
-  CHECK (stage IN ('prototype', 'development', 'validating', 'beta', 'paused')),
-  CHECK (status IN ('draft', 'published', 'archived'))
+  CHECK (kind IN ('note', 'progress')),
+  CHECK (status IN ('draft', 'published'))
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS ux_builds_slug_active ON builds (slug) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_notes_project_happened ON notes (project_id, happened_at DESC) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS note_tags (
+  note_id INTEGER NOT NULL,
+  tag_id INTEGER NOT NULL,
+  PRIMARY KEY (note_id, tag_id)
+);
+
+CREATE TABLE IF NOT EXISTS article_tags (
+  article_id INTEGER NOT NULL,
+  tag_id INTEGER NOT NULL,
+  PRIMARY KEY (article_id, tag_id)
+);
