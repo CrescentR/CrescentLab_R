@@ -24,6 +24,7 @@ permissions:
   packages: write
 
 env:
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
   BACKEND_IMAGE: ghcr.io/crescentr/crescentlab_r-backend
   FRONTEND_IMAGE: ghcr.io/crescentr/crescentlab_r-frontend
   ADMIN_IMAGE: ghcr.io/crescentr/crescentlab_r-admin
